@@ -747,7 +747,7 @@ class RE2 {
    * <p>
    * A return value of null indicates no match.
    *
-   * TODO(adonovan): think about defining a byte slice view class, like a read-only Go slice backed
+   * TODO(user): think about defining a byte slice view class, like a read-only Go slice backed
    * by |b|.
    */
   // This is visible for testing.

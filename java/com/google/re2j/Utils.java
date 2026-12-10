@@ -178,7 +178,7 @@ abstract class Utils {
   // Passing r1 == -1 indicates that the position is at the beginning of the
   // text.
   // Passing r2 == -1 indicates that the position is at the end of the text.
-  // TODO(adonovan): move to Machine.
+  // TODO(user): move to Machine.
   static int emptyOpContext(int r1, int r2) {
     int op = 0;
     if (r1 < 0) {

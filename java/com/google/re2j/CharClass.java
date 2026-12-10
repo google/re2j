@@ -37,7 +37,7 @@ class CharClass {
   private void ensureCapacity(int newLen) {
     if (r.length < newLen) {
       // Expand by at least doubling, except when len == 0.
-      // TODO(adonovan): opt: perhaps it would be better to allocate exactly
+      // TODO(user): opt: perhaps it would be better to allocate exactly
       // newLen, since the number of expansions is typically very small?
       if (newLen < len * 2) {
         newLen = len * 2;

@@ -44,7 +44,7 @@ class GoTestUtils {
   // Convert |idx16|, which are Java (UTF-16) string indices, into the
   // corresponding indices in the UTF-8 encoding of |text|.
   //
-  // TODO(adonovan): eliminate duplication w.r.t. ExecTest.
+  // TODO(user): eliminate duplication w.r.t. ExecTest.
   protected static int[] utf16IndicesToUtf8(int[] idx16, String text) {
     try {
       int[] idx8 = new int[idx16.length];

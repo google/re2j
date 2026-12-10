@@ -107,6 +107,6 @@ public class StrconvTest {
         /* ok */
       }
     }
-    // TODO(adonovan): port and run the quote tests too, backward
+    // TODO(user): port and run the quote tests too, backward
   }
 }

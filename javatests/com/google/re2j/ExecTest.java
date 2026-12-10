@@ -92,7 +92,7 @@ public class ExecTest {
 
   public void testRE2(String file) throws IOException {
     InputStream in = ExecTest.class.getResourceAsStream("/" + file);
-    // TODO(adonovan): call in.close() on all paths.
+    // TODO(user): call in.close() on all paths.
     if (file.endsWith(".gz")) {
       in = new GZIPInputStream(in);
       file = file.substring(0, file.length() - ".gz".length()); // for errors
@@ -290,7 +290,7 @@ public class ExecTest {
     }
     // Otherwise, a space-separated list of pairs.
     int n = 1;
-    // TODO(adonovan): is this safe or must we decode UTF-16?
+    // TODO(user): is this safe or must we decode UTF-16?
     int len = res.length();
     for (int j = 0; j < len; j++) {
       if (res.charAt(j) == ' ') {
@@ -354,7 +354,7 @@ public class ExecTest {
 
   private void testFowler(String file) throws IOException {
     InputStream in = ExecTest.class.getResourceAsStream("/" + file);
-    // TODO(adonovan): call in.close() on all paths.
+    // TODO(user): call in.close() on all paths.
     UNIXBufferedReader r = new UNIXBufferedReader(new InputStreamReader(in, "UTF-8"));
     int lineno = 0;
     int nerr = 0;

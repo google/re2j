@@ -378,65 +378,66 @@ class Machine {
   // gives the current position in the input.  |cond| is a bitmask of EMPTY_*
   // flags.
   private Thread add(Queue q, int pc, int pos, int[] cap, int cond, Thread t) {
-    if (pc == 0) {
-      return t;
-    }
-    if (q.contains(pc)) {
-      return t;
-    }
-    int d = q.add(pc);
-    Inst inst = prog.inst[pc];
-    switch (inst.op) {
-      default:
-        throw new IllegalStateException("unhandled");
+    while (true) {
+      if (pc == 0) {
+        return t;
+      }
+      if (q.contains(pc)) {
+        return t;
+      }
+      int d = q.add(pc);
+      Inst inst = prog.inst[pc];
+      switch (inst.op) {
+        default:
+          throw new IllegalStateException("unhandled");
 
-      case Inst.FAIL:
-        break; // nothing
+        case Inst.FAIL:
+          return t; // nothing
 
-      case Inst.ALT:
-      case Inst.ALT_MATCH:
-        t = add(q, inst.out, pos, cap, cond, t);
-        t = add(q, inst.arg, pos, cap, cond, t);
-        break;
-
-      case Inst.EMPTY_WIDTH:
-        if ((inst.arg & ~cond) == 0) {
+        case Inst.ALT:
+        case Inst.ALT_MATCH:
           t = add(q, inst.out, pos, cap, cond, t);
-        }
-        break;
+          pc = inst.arg;
+          continue;
 
-      case Inst.NOP:
-        t = add(q, inst.out, pos, cap, cond, t);
-        break;
+        case Inst.EMPTY_WIDTH:
+          if ((inst.arg & ~cond) == 0) {
+            pc = inst.out;
+            continue;
+          }
+          return t;
 
-      case Inst.CAPTURE:
-        if (inst.arg < ncap) {
-          int opos = cap[inst.arg];
-          cap[inst.arg] = pos;
-          add(q, inst.out, pos, cap, cond, null);
-          cap[inst.arg] = opos;
-        } else {
-          t = add(q, inst.out, pos, cap, cond, t);
-        }
-        break;
+        case Inst.NOP:
+          pc = inst.out;
+          continue;
 
-      case Inst.MATCH:
-      case Inst.RUNE:
-      case Inst.RUNE1:
-      case Inst.RUNE_ANY:
-      case Inst.RUNE_ANY_NOT_NL:
-        if (t == null) {
-          t = alloc(inst);
-        } else {
-          t.inst = inst;
-        }
-        if (ncap > 0 && t.cap != cap) {
-          System.arraycopy(cap, 0, t.cap, 0, ncap);
-        }
-        q.denseThreads[d] = t;
-        t = null;
-        break;
+        case Inst.CAPTURE:
+          if (inst.arg < ncap) {
+            int opos = cap[inst.arg];
+            cap[inst.arg] = pos;
+            add(q, inst.out, pos, cap, cond, null);
+            cap[inst.arg] = opos;
+            return t;
+          }
+          pc = inst.out;
+          continue;
+
+        case Inst.MATCH:
+        case Inst.RUNE:
+        case Inst.RUNE1:
+        case Inst.RUNE_ANY:
+        case Inst.RUNE_ANY_NOT_NL:
+          if (t == null) {
+            t = alloc(inst);
+          } else {
+            t.inst = inst;
+          }
+          if (ncap > 0 && t.cap != cap) {
+            System.arraycopy(cap, 0, t.cap, 0, ncap);
+          }
+          q.denseThreads[d] = t;
+          return null;
+      }
     }
-    return t;
   }
 }

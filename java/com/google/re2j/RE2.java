@@ -747,8 +747,7 @@ class RE2 {
    * <p>
    * A return value of null indicates no match.
    *
-   * TODO(user): think about defining a byte slice view class, like a read-only Go slice backed
-   * by |b|.
+   * TODO: think about defining a byte slice view class, like a read-only Go slice backed by |b|.
    */
   // This is visible for testing.
   List<byte[]> findAllUTF8(final byte[] b, int n) {

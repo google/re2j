@@ -49,14 +49,18 @@ signing.gnupg.keyName=ABCDEF01
 
 # Making the release
 
-In a shell, change into the RE2/J source code root directory (the one
-containing `build.gradle`). Then:
+First, make the version updates in Google's internal repository and wait for
+them to sync to GitHub `main`:
 
 * edit `build.gradle` and set `version` to the name of the next release
   (e.g. "1.9").
 * change the download instructions in `README.md` to reflect the new version
   number
-* `git commit` the version name change
+
+Do not commit directly to `main` on GitHub. Once the version-bump commit has
+synced to GitHub, pull `main` in a local checkout (the directory containing
+`build.gradle`), tag it, and push the tag:
+
 * `git tag re2j-<versionName>`, e.g. `git tag re2j-1.9`
 * `git push --tags`
 

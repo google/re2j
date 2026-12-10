@@ -20,7 +20,10 @@ frustration later on.
 
 # Code reviews
 All submissions, including submissions by project members, require review. We
-use Github pull requests for this purpose.
+use GitHub pull requests for external contributions. Because the source of truth
+is Google's internal repository, approved pull requests with a signed CLA are
+imported and merged automatically from there rather than merged directly on
+GitHub.
 
 # The small print
 Contributions made by corporations are covered by a different agreement than

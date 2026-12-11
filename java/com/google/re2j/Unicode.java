@@ -27,45 +27,52 @@ class Unicode {
 
   // Minimum and maximum runes involved in folding.
   // Checked during test.
-  static final int MIN_FOLD = 0x0041;
-  static final int MAX_FOLD = 0x1044f;
+  static final int MIN_FOLD = UnicodeTables.CaseOrbit.MIN_FOLD;
+  static final int MAX_FOLD = UnicodeTables.CaseOrbit.MAX_FOLD;
 
-  // is32 uses binary search to test whether rune is in the specified
-  // slice of 32-bit ranges.
-  // TODO(user): opt: consider using int[n*3] instead of int[n][3].
-  private static boolean is32(int[][] ranges, int r) {
-    // binary search over ranges
+  // Binary-searches a flat array of sorted, disjoint triples [lo, hi, payload, ...]
+  // and returns the base index of the triple containing r, or -1 if none matches.
+  private static int findRange(int[] ranges, int r) {
     for (int lo = 0, hi = ranges.length; lo < hi; ) {
-      int m = lo + (hi - lo) / 2;
-      int[] range = ranges[m]; // [lo, hi, stride]
-      if (range[0] <= r && r <= range[1]) {
-        return ((r - range[0]) % range[2]) == 0;
-      }
-      if (r < range[0]) {
+      int d = hi - lo;
+      // d is a multiple of 3: if d = 6k, d >>> 1 = 3k; if d = 6k + 3, (d >>> 1) - 1 = 3k.
+      int m = lo + (d >>> 1) - (d & 1);
+      if (r < ranges[m]) {
         hi = m;
+      } else if (r > ranges[m + 1]) {
+        lo = m + 3;
       } else {
-        lo = m + 1;
+        return m;
       }
     }
-    return false;
+    return -1;
+  }
+
+  // is32 uses binary search to test whether rune is in the specified
+  // flat array of 32-bit range triples [lo, hi, stride, ...].
+  private static boolean is32(int[] ranges, int r) {
+    int m = findRange(ranges, r);
+    return m >= 0 && ((r - ranges[m]) % ranges[m + 2]) == 0;
   }
 
   // is tests whether rune is in the specified table of ranges.
-  private static boolean is(int[][] ranges, int r) {
+  private static boolean is(int[] ranges, int r) {
     // common case: rune is ASCII or Latin-1, so use linear search.
     if (r <= MAX_LATIN1) {
-      for (int[] range : ranges) { // range = [lo, hi, stride]
-        if (r > range[1]) {
+      for (int i = 0; i < ranges.length; i += 3) {
+        int lo = ranges[i];
+        int hi = ranges[i + 1];
+        if (r > hi) {
           continue;
         }
-        if (r < range[0]) {
+        if (r < lo) {
           return false;
         }
-        return ((r - range[0]) % range[2]) == 0;
+        return ((r - lo) % ranges[i + 2]) == 0;
       }
       return false;
     }
-    return ranges.length > 0 && r >= ranges[0][0] && is32(ranges, r);
+    return ranges.length > 0 && r >= ranges[0] && is32(ranges, r);
   }
 
   // isUpper reports whether the rune is an upper case letter.
@@ -89,10 +96,6 @@ class Unicode {
         || is(UnicodeTables.S, r);
   }
 
-  private static boolean inCaseOrbit(int r) {
-    return r >= 0 && r < UnicodeTables.CASE_ORBIT.length && UnicodeTables.CASE_ORBIT[r] != 0;
-  }
-
   // simpleFold iterates over Unicode code points equivalent under
   // the Unicode-defined simple case folding.  Among the code points
   // equivalent to rune (including rune itself), SimpleFold returns the
@@ -111,36 +114,21 @@ class Unicode {
   // Derived from Go's unicode.SimpleFold.
   //
   static int simpleFold(int r) {
-    // Consult caseOrbit table for special cases.
-    if (inCaseOrbit(r)) {
-      return UnicodeTables.CASE_ORBIT[r];
-    }
-    if (r > MAX_FOLD) {
+    if (r < MIN_FOLD || r > MAX_FOLD) {
       return r;
     }
-
-    // No folding specified.  This is a one- or two-element
-    // equivalence class containing rune and toLower(rune)
-    // and toUpper(rune) if they are different from rune.
-    // A mapping is only followed when the partner is also within MAX_FOLD,
-    // absent from CASE_ORBIT, and maps back to rune: every walk that
-    // consults simpleFold (class-range folding, literal canonicalization,
-    // case-insensitive comparison) assumes its next-pointer graph cycles
-    // back to the walk's start, and CharClass.appendFoldedRange skips
-    // folding above MAX_FOLD.  Runes whose asymmetric case mappings
-    // postdate the table's Unicode version (e.g. U+1C80..U+1C88, Cyrillic
-    // historic letters, Unicode 9.0 vs tables at 6.0) or whose symmetric
-    // mappings lie above MAX_FOLD (e.g. U+1E900..U+1E943, Adlam) are
-    // fold-inert instead.
-    int l = Characters.toLowerCase(r);
-    if (l != r && l <= MAX_FOLD && !inCaseOrbit(l) && Characters.toUpperCase(l) == r) {
-      return l;
+    int[] ranges = UnicodeTables.CaseOrbit.FOLD_RANGES;
+    int m = findRange(ranges, r);
+    if (m < 0) {
+      return r;
     }
-    int u = Characters.toUpperCase(r);
-    if (u != r && u <= MAX_FOLD && !inCaseOrbit(u) && Characters.toLowerCase(u) == r) {
-      return u;
+    // FOLD_RANGES triples are (lo, hi, delta): delta == 0 marks an even-length run of
+    // adjacent swapping pairs (lo <-> lo+1, ...); delta != 0 marks simpleFold(r) == r + delta.
+    int delta = ranges[m + 2];
+    if (delta == 0) {
+      return ((r - ranges[m]) & 1) == 0 ? r + 1 : r - 1;
     }
-    return r;
+    return r + delta;
   }
 
   // equalsIgnoreCase performs case-insensitive equality comparison

@@ -199,9 +199,9 @@ class CharClass {
 
   // appendTable() appends the Unicode range table |table| to this CharClass.
   // Does not mutate |table|.
-  CharClass appendTable(int[][] table) {
-    for (int[] triple : table) {
-      int lo = triple[0], hi = triple[1], stride = triple[2];
+  CharClass appendTable(int[] table) {
+    for (int i = 0; i < table.length; i += 3) {
+      int lo = table[i], hi = table[i + 1], stride = table[i + 2];
       if (stride == 1) {
         appendRange(lo, hi);
         continue;
@@ -215,10 +215,10 @@ class CharClass {
 
   // appendNegatedTable() returns the result of appending the negation of range
   // table |table| to this CharClass.  Does not mutate |table|.
-  CharClass appendNegatedTable(int[][] table) {
+  CharClass appendNegatedTable(int[] table) {
     int nextLo = 0; // lo end of next class to add
-    for (int[] triple : table) {
-      int lo = triple[0], hi = triple[1], stride = triple[2];
+    for (int i = 0; i < table.length; i += 3) {
+      int lo = table[i], hi = table[i + 1], stride = table[i + 2];
       if (stride == 1) {
         if (nextLo <= lo - 1) {
           appendRange(nextLo, lo - 1);
@@ -241,7 +241,7 @@ class CharClass {
 
   // appendTableWithSign() calls append{,Negated}Table depending on sign.
   // Does not mutate |table|.
-  CharClass appendTableWithSign(int[][] table, int sign) {
+  CharClass appendTableWithSign(int[] table, int sign) {
     return sign < 0 ? appendNegatedTable(table) : appendTable(table);
   }
 

@@ -43,9 +43,9 @@ import java.util.TreeSet;
  */
 public class UnicodeTablesGenerator {
   private static final TypeName RANGE_MAP_TYPE =
-      ParameterizedTypeName.get(Map.class, String.class, int[][].class);
+      ParameterizedTypeName.get(Map.class, String.class, int[].class);
   private static final TypeName RANGE_HASHMAP_TYPE =
-      ParameterizedTypeName.get(HashMap.class, String.class, int[][].class);
+      ParameterizedTypeName.get(HashMap.class, String.class, int[].class);
 
   // Represents the final output type.
   private final TypeSpec.Builder unicodeTables =
@@ -106,10 +106,14 @@ public class UnicodeTablesGenerator {
       scriptRange.add(i);
     }
 
-    // Emit code fold orbits. In order to avoid a binary search at runtime, this code emits a sparse
-    // array of codepoint to the next codepoint in a case folding orbit, e.g.
+    // Emit code fold orbits in a nested class so referencing CASE_ORBIT does not trigger
+    // initialization of the outer UnicodeTables class (allowing R8/ProGuard to dead-code-eliminate
+    // unused category/script tables). In order to avoid a binary search at runtime, this code emits
+    // a sparse array of codepoint to the next codepoint in a case folding orbit, e.g.
     // k -> K -> K (Kelvin) -> k.
     {
+      TypeSpec.Builder caseOrbitClass =
+          TypeSpec.classBuilder("CaseOrbit").addModifiers(Modifier.STATIC, Modifier.FINAL);
       FieldSpec.Builder caseOrbitField =
           FieldSpec.builder(char[].class, "CASE_ORBIT", Modifier.STATIC, Modifier.FINAL);
       CodeBlock.Builder staticInitBlock = CodeBlock.builder();
@@ -120,8 +124,11 @@ public class UnicodeTablesGenerator {
             Integer.toHexString(entry.getKey()),
             Integer.toHexString(entry.getValue()));
       }
-      unicodeTables.addField(caseOrbitField.build());
-      unicodeTables.addStaticBlock(staticInitBlock.build());
+      caseOrbitClass.addField(caseOrbitField.build());
+      caseOrbitClass.addStaticBlock(staticInitBlock.build());
+      caseOrbitClass.addMethod(
+          MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
+      unicodeTables.addType(caseOrbitClass.build());
     }
 
     // Emit range maps (e.g. Lu -> ranges of lowercase symbols).
@@ -129,7 +136,7 @@ public class UnicodeTablesGenerator {
       r.finish();
 
       FieldSpec fieldSpec =
-          FieldSpec.builder(int[][].class, r.getName(), Modifier.STATIC, Modifier.FINAL)
+          FieldSpec.builder(int[].class, r.getName(), Modifier.STATIC, Modifier.FINAL)
               .initializer("$N()", addMakeMethod(r))
               .build();
 
@@ -141,7 +148,7 @@ public class UnicodeTablesGenerator {
       container.getValue().finish();
 
       FieldSpec fieldSpec =
-          FieldSpec.builder(int[][].class, container.getKey(), Modifier.STATIC, Modifier.FINAL)
+          FieldSpec.builder(int[].class, container.getKey(), Modifier.STATIC, Modifier.FINAL)
               .initializer("$N()", addMakeMethod(container.getValue()))
               .build();
 
@@ -154,7 +161,7 @@ public class UnicodeTablesGenerator {
 
       FieldSpec fieldSpec =
           FieldSpec.builder(
-                  int[][].class, UScript.getName(script.getKey()), Modifier.STATIC, Modifier.FINAL)
+                  int[].class, UScript.getName(script.getKey()), Modifier.STATIC, Modifier.FINAL)
               .initializer("$N()", addMakeMethod(script.getValue()))
               .build();
 
@@ -163,7 +170,7 @@ public class UnicodeTablesGenerator {
 
     for (Map.Entry<Byte, String> alias : aliases.entrySet()) {
       FieldSpec fieldSpec =
-          FieldSpec.builder(int[][].class, alias.getValue(), Modifier.STATIC, Modifier.FINAL)
+          FieldSpec.builder(int[].class, alias.getValue(), Modifier.STATIC, Modifier.FINAL)
               .initializer("$N", getShortName(alias.getKey()))
               .build();
       unicodeTables.addField(fieldSpec);
@@ -299,7 +306,7 @@ public class UnicodeTablesGenerator {
     String name = "make_" + r.getName();
     unicodeTables.addMethod(
         MethodSpec.methodBuilder(name)
-            .returns(int[][].class)
+            .returns(int[].class)
             .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
             .addCode("return $L;", r.getInitializer())
             .build());
@@ -388,7 +395,7 @@ public class UnicodeTablesGenerator {
       range.finish();
 
       FieldSpec field =
-          FieldSpec.builder(int[][].class, name, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+          FieldSpec.builder(int[].class, name, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
               .initializer("$N()", addMakeMethod(range))
               .build();
       unicodeTables.addField(field);
@@ -404,11 +411,10 @@ public class UnicodeTablesGenerator {
     private int setStart = -1;
     private int setStride = -1;
     private int lastInSet = -1;
-    private boolean first = true;
 
     public CodepointRange(String name) {
       this.name = name;
-      this.builder = new StringBuilder("new int[][] {");
+      this.builder = new StringBuilder("new int[] {\n");
     }
 
     public void add(int codepoint) {
@@ -417,14 +423,10 @@ public class UnicodeTablesGenerator {
       } else if (setStride == -1) {
         setStride = codepoint - lastInSet;
       } else if (codepoint - lastInSet != setStride) {
-        if (!first) {
-          builder.append(",\n");
-        }
         // gotta start a new set
-        builder.append(String.format("{0x%04X, 0x%04X, %d}", setStart, lastInSet, setStride));
+        builder.append(String.format("0x%04X, 0x%04X, %d,\n", setStart, lastInSet, setStride));
         setStart = codepoint;
         setStride = -1;
-        first = false;
       }
       lastInSet = codepoint;
     }
@@ -437,12 +439,9 @@ public class UnicodeTablesGenerator {
 
     public void finish() {
       if (setStart != -1) {
-        if (!first) {
-          builder.append(",\n");
-        }
         builder.append(
             String.format(
-                "{0x%04X, 0x%04X, %d}", setStart, lastInSet, setStride == -1 ? 1 : setStride));
+                "0x%04X, 0x%04X, %d,\n", setStart, lastInSet, setStride == -1 ? 1 : setStride));
       }
       builder.append("}");
     }

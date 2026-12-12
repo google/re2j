@@ -4,7 +4,6 @@ plugins {
   id 'wrapper'
   id 'maven'
   id 'io.github.gradle-nexus.publish-plugin' version '1.1.0'
-  id 'com.github.sherter.google-java-format' version '0.3.2'
   id 'net.ltgt.errorprone' version '2.0.2'
   id 'idea'
   id 'signing'
@@ -47,15 +46,10 @@ sourceSets {
   main {
     java {
       srcDir 'java'
-      exclude 'com/google/re2j/super/**'
     }
   }
 
   gwt {
-    java {
-      srcDir 'java'
-      include 'com/google/re2j/super/**'
-    }
     resources {
       srcDir 'java'
       include 'com/google/re2j/RE2J.gwt.xml'
@@ -69,15 +63,6 @@ sourceSets {
     resources {
       srcDir 'testdata'
     }
-  }
-}
-
-idea {
-  module {
-    // Unfortunately, IntelliJ ignores the `exclude` directive in the sourceSet declaration
-    // above. Without this, it complains about duplicated classes that exist both in GWT and non-
-    // GWT sources.
-    excludeDirs += file('java/com/google/re2j/super')
   }
 }
 
@@ -181,16 +166,6 @@ signing {
 
   sign configurations.archives
 }
-
-// If Java formatter checks fail, tell the user how to fix them.
-task printFormatHelperMessage {
-  doLast {
-    throw new GradleException('google-java-format is required.\n' +
-        'Use ./gradlew googleJavaFormat to reformat the broken files')
-  }
-}
-verifyGoogleJavaFormat.finalizedBy printFormatHelperMessage
-printFormatHelperMessage.onlyIf { verifyGoogleJavaFormat.state.failure != null }
 
 import com.hierynomus.gradle.license.tasks.LicenseCheck
 

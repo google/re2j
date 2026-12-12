@@ -183,7 +183,7 @@ public class CharClassTest {
   @Test
   public void testAppendTable() {
     assertClass(
-        cc().appendTable(new int[][] {i('a', 'z', 1), i('A', 'M', 4)}),
+        cc().appendTable(i('a', 'z', 1, 'A', 'M', 4)),
         'a',
         'z',
         'A',
@@ -195,14 +195,24 @@ public class CharClassTest {
         'M',
         'M');
     assertClass(
-        cc().appendTable(new int[][] {i('Ā', 'Į', 2)}),
-        s("ĀĀĂĂĄĄĆĆĈĈĊĊČČĎĎĐĐĒĒĔĔĖĖĘĘĚĚĜĜĞĞĠĠĢĢĤĤĦĦĨĨĪĪĬĬĮĮ"));
+        cc().appendTable(i('Ā', 'Į', 2)), s("ĀĀĂĂĄĄĆĆĈĈĊĊČČĎĎĐĐĒĒĔĔĖĖĘĘĚĚĜĜĞĞĠĠĢĢĤĤĦĦĨĨĪĪĬĬĮĮ"));
     assertClass(
-        cc().appendTable(new int[][] {i('Ā' + 1, 'Į' + 1, 2)}),
+        cc().appendTable(i('Ā' + 1, 'Į' + 1, 2)),
         s("āāăăąąććĉĉċċččďďđđēēĕĕėėęęěěĝĝğğġġģģĥĥħħĩĩīīĭĭįį"));
 
+    assertClass(cc().appendNegatedTable(i('b', 'f', 1)), 0, 'a', 'g', Unicode.MAX_RUNE);
     assertClass(
-        cc().appendNegatedTable(new int[][] {i('b', 'f', 1)}), 0, 'a', 'g', Unicode.MAX_RUNE);
+        cc().appendNegatedTable(i('b', 'd', 1, 'f', 'j', 2)),
+        0,
+        'a',
+        'e',
+        'e',
+        'g',
+        'g',
+        'i',
+        'i',
+        'k',
+        Unicode.MAX_RUNE);
   }
 
   @Test

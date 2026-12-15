@@ -1512,21 +1512,21 @@ class Parser {
     return true;
   }
 
-  // RangeTables are represented as int[][], a list of triples (start, end,
+  // RangeTables are represented as int[], a flat list of triples (start, end,
   // stride).
-  private static final int[][] ANY_TABLE = {
-    {0, Unicode.MAX_RUNE, 1},
+  private static final int[] ANY_TABLE = {
+    0, Unicode.MAX_RUNE, 1,
   };
 
   // unicodeTable() returns the Unicode RangeTable identified by name
   // and the table of additional fold-equivalent code points.
   // Returns null if |name| does not identify a Unicode character range.
-  private static Pair<int[][], int[][]> unicodeTable(String name) {
+  private static Pair<int[], int[]> unicodeTable(String name) {
     // Special case: "Any" means any.
     if (name.equals("Any")) {
       return Pair.of(ANY_TABLE, ANY_TABLE);
     }
-    int[][] table = UnicodeTables.CATEGORIES.get(name);
+    int[] table = UnicodeTables.CATEGORIES.get(name);
     if (table != null) {
       return Pair.of(table, UnicodeTables.FOLD_CATEGORIES.get(name));
     }
@@ -1587,16 +1587,16 @@ class Parser {
       name = name.substring(1);
     }
 
-    Pair<int[][], int[][]> pair = unicodeTable(name);
+    Pair<int[], int[]> pair = unicodeTable(name);
     if (pair == null) {
       throw new PatternSyntaxException(ERR_INVALID_CHAR_RANGE, t.from(startPos));
     }
-    int[][] tab = pair.first;
-    int[][] fold = pair.second; // fold-equivalent table
+    int[] tab = pair.first;
+    int[] fold = pair.second; // fold-equivalent table
 
     // Variation of CharClass.appendGroup() for tables.
     if ((flags & RE2.FOLD_CASE) == 0 || fold == null) {
-      cc.appendTableWithSign(tab, sign);
+      cc = cc.appendTableWithSign(tab, sign);
     } else {
       // Merge and clean tab and fold in a temporary buffer.
       // This is necessary for the negative case and just tidy

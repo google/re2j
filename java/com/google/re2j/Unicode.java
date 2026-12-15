@@ -31,41 +31,45 @@ class Unicode {
   static final int MAX_FOLD = 0x1044f;
 
   // is32 uses binary search to test whether rune is in the specified
-  // slice of 32-bit ranges.
-  // TODO(user): opt: consider using int[n*3] instead of int[n][3].
-  private static boolean is32(int[][] ranges, int r) {
+  // flat array of 32-bit range triples [lo, hi, stride, ...].
+  private static boolean is32(int[] ranges, int r) {
     // binary search over ranges
     for (int lo = 0, hi = ranges.length; lo < hi; ) {
-      int m = lo + (hi - lo) / 2;
-      int[] range = ranges[m]; // [lo, hi, stride]
-      if (range[0] <= r && r <= range[1]) {
-        return ((r - range[0]) % range[2]) == 0;
+      int d = hi - lo;
+      // d is a multiple of 3: if d = 6k, d >>> 1 = 3k; if d = 6k + 3, (d >>> 1) - 1 = 3k.
+      int m = lo + (d >>> 1) - (d & 1);
+      int rangeLo = ranges[m];
+      int rangeHi = ranges[m + 1];
+      if (rangeLo <= r && r <= rangeHi) {
+        return ((r - rangeLo) % ranges[m + 2]) == 0;
       }
-      if (r < range[0]) {
+      if (r < rangeLo) {
         hi = m;
       } else {
-        lo = m + 1;
+        lo = m + 3;
       }
     }
     return false;
   }
 
   // is tests whether rune is in the specified table of ranges.
-  private static boolean is(int[][] ranges, int r) {
+  private static boolean is(int[] ranges, int r) {
     // common case: rune is ASCII or Latin-1, so use linear search.
     if (r <= MAX_LATIN1) {
-      for (int[] range : ranges) { // range = [lo, hi, stride]
-        if (r > range[1]) {
+      for (int i = 0; i < ranges.length; i += 3) {
+        int lo = ranges[i];
+        int hi = ranges[i + 1];
+        if (r > hi) {
           continue;
         }
-        if (r < range[0]) {
+        if (r < lo) {
           return false;
         }
-        return ((r - range[0]) % range[2]) == 0;
+        return ((r - lo) % ranges[i + 2]) == 0;
       }
       return false;
     }
-    return ranges.length > 0 && r >= ranges[0][0] && is32(ranges, r);
+    return ranges.length > 0 && r >= ranges[0] && is32(ranges, r);
   }
 
   // isUpper reports whether the rune is an upper case letter.
@@ -90,7 +94,9 @@ class Unicode {
   }
 
   private static boolean inCaseOrbit(int r) {
-    return r >= 0 && r < UnicodeTables.CASE_ORBIT.length && UnicodeTables.CASE_ORBIT[r] != 0;
+    return r >= 0
+        && r < UnicodeTables.CaseOrbit.CASE_ORBIT.length
+        && UnicodeTables.CaseOrbit.CASE_ORBIT[r] != 0;
   }
 
   // simpleFold iterates over Unicode code points equivalent under
@@ -113,7 +119,7 @@ class Unicode {
   static int simpleFold(int r) {
     // Consult caseOrbit table for special cases.
     if (inCaseOrbit(r)) {
-      return UnicodeTables.CASE_ORBIT[r];
+      return UnicodeTables.CaseOrbit.CASE_ORBIT[r];
     }
     if (r > MAX_FOLD) {
       return r;

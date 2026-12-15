@@ -4,7 +4,6 @@ plugins {
   id 'wrapper'
   id 'maven'
   id 'io.github.gradle-nexus.publish-plugin' version '1.1.0'
-  id 'com.github.sherter.google-java-format' version '0.3.2'
   id 'net.ltgt.errorprone' version '2.0.2'
   id 'idea'
   id 'signing'
@@ -181,16 +180,6 @@ signing {
 
   sign configurations.archives
 }
-
-// If Java formatter checks fail, tell the user how to fix them.
-task printFormatHelperMessage {
-  doLast {
-    throw new GradleException('google-java-format is required.\n' +
-        'Use ./gradlew googleJavaFormat to reformat the broken files')
-  }
-}
-verifyGoogleJavaFormat.finalizedBy printFormatHelperMessage
-printFormatHelperMessage.onlyIf { verifyGoogleJavaFormat.state.failure != null }
 
 import com.hierynomus.gradle.license.tasks.LicenseCheck
 

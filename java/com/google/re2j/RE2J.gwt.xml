@@ -9,5 +9,4 @@
 <module rename-to="re2j">
     <inherits name="com.google.gwt.user.User" />
     <source path=""/>
-    <super-source path="super"/>
 </module>

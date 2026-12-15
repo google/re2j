@@ -51,6 +51,11 @@ public class UnicodeTest {
     testCases.add(new EqualsIgnoreCaseTest('Ú', 'ú', true));
     testCases.add(new EqualsIgnoreCaseTest('\u212A', 'K', true));
     testCases.add(new EqualsIgnoreCaseTest('\u212A', 'k', true));
+    // Alternating adjacent-pair range (delta == 0 in FOLD_RANGES): U+0100..U+012F.
+    testCases.add(new EqualsIgnoreCaseTest('\u0100', '\u0101', true));
+    testCases.add(new EqualsIgnoreCaseTest('\u0101', '\u0100', true));
+    testCases.add(new EqualsIgnoreCaseTest('\u0102', '\u0103', true));
+    testCases.add(new EqualsIgnoreCaseTest('\u0103', '\u0102', true));
 
     testCases.add(new EqualsIgnoreCaseTest('\u212A', 'a', false));
     testCases.add(new EqualsIgnoreCaseTest('ü', 'ű', false));

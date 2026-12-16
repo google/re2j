@@ -14,7 +14,6 @@ import com.google.googlejavaformat.java.FormatterException;
 import com.ibm.icu.impl.UPropertyAliases;
 import com.ibm.icu.lang.UCharacter;
 import com.ibm.icu.lang.UCharacterCategory;
-import com.ibm.icu.lang.UCharacterEnums;
 import com.ibm.icu.lang.UProperty;
 import com.ibm.icu.lang.UScript;
 import com.squareup.javapoet.FieldSpec;
@@ -26,7 +25,6 @@ import com.squareup.javapoet.TypeSpec;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,17 +33,22 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.function.Function;
 import javax.lang.model.element.Modifier;
 
 /**
- * Generates Unicode data tables for RE2J. The output of this program should be written to
- * {@code UnicodeTables.java}. Code is google-java-formatted before being emitted.
+ * Generates Unicode data tables for RE2J. The output of this program should be written to {@code
+ * UnicodeTables.java}. Code is google-java-formatted before being emitted.
  */
 public class UnicodeTablesGenerator {
   private static final TypeName RANGE_MAP_TYPE =
-      ParameterizedTypeName.get(Map.class, String.class, int[].class);
-  private static final TypeName RANGE_HASHMAP_TYPE =
-      ParameterizedTypeName.get(HashMap.class, String.class, int[].class);
+      ParameterizedTypeName.get(ConcurrentMap.class, String.class, int[].class);
+  private static final TypeName RANGE_CONCURRENT_HASHMAP_TYPE =
+      ParameterizedTypeName.get(ConcurrentHashMap.class, String.class, int[].class);
+  private static final TypeName RANGE_FACTORY_TYPE =
+      ParameterizedTypeName.get(Function.class, String.class, int[].class);
 
   // Represents the final output type.
   private final TypeSpec.Builder unicodeTables =
@@ -58,9 +61,6 @@ public class UnicodeTablesGenerator {
   }
 
   public UnicodeTablesGenerator() {
-    Map<Byte, String> aliases = new HashMap<>();
-    aliases.put(UCharacterEnums.ECharacterCategory.UPPERCASE_LETTER, "Upper");
-
     Map<String, CodepointRange> containers = new HashMap<>();
 
     // Maps category (e.g. Punctuation, dash) to ranges of codepoints in that category.
@@ -94,11 +94,11 @@ public class UnicodeTablesGenerator {
 
       int script = UScript.getScript(i);
       scriptMap.put(script, i);
-      CodepointRange range = ranges.computeIfAbsent(type, (key) -> new CodepointRange(shortName));
+      CodepointRange range = ranges.computeIfAbsent(type, key -> new CodepointRange(shortName));
       CodepointRange containerRange =
           containers.computeIfAbsent(containerName, CodepointRange::new);
       CodepointRange scriptRange =
-          scriptRanges.computeIfAbsent(script, (key) -> new CodepointRange(UScript.getName(key)));
+          scriptRanges.computeIfAbsent(script, key -> new CodepointRange(UScript.getName(key)));
 
       categoryMap.put(type, i);
       containerRange.add(i);
@@ -136,143 +136,128 @@ public class UnicodeTablesGenerator {
       unicodeTables.addType(caseOrbitClass.build());
     }
 
-    // Emit range maps (e.g. Lu -> ranges of lowercase symbols).
+    // Emit make_* methods for categories, containers, and scripts (without static fields, so tables
+    // are constructed lazily on demand via switch + ConcurrentMap caches).
     for (CodepointRange r : ranges.values()) {
       r.finish();
-
-      FieldSpec fieldSpec =
-          FieldSpec.builder(int[].class, r.getName(), Modifier.STATIC, Modifier.FINAL)
-              .initializer("$N()", addMakeMethod(r))
-              .build();
-
-      unicodeTables.addField(fieldSpec);
+      addMakeMethod(r);
     }
 
-    // Emit container maps (e.g. L = Ll + Lm + Lo + Lu) to ranges of codepoints in that container.
-    for (Map.Entry<String, CodepointRange> container : containers.entrySet()) {
-      container.getValue().finish();
-
-      FieldSpec fieldSpec =
-          FieldSpec.builder(int[].class, container.getKey(), Modifier.STATIC, Modifier.FINAL)
-              .initializer("$N()", addMakeMethod(container.getValue()))
-              .build();
-
-      unicodeTables.addField(fieldSpec);
+    for (CodepointRange container : containers.values()) {
+      container.finish();
+      addMakeMethod(container);
     }
 
-    // Emit script maps (e.g. Latin -> ranges of Latin codepoints).
-    for (Map.Entry<Integer, CodepointRange> script : scriptRanges.entrySet()) {
-      script.getValue().finish();
-
-      FieldSpec fieldSpec =
-          FieldSpec.builder(
-                  int[].class, UScript.getName(script.getKey()), Modifier.STATIC, Modifier.FINAL)
-              .initializer("$N()", addMakeMethod(script.getValue()))
-              .build();
-
-      unicodeTables.addField(fieldSpec);
+    for (CodepointRange script : scriptRanges.values()) {
+      script.finish();
+      addMakeMethod(script);
     }
 
-    for (Map.Entry<Byte, String> alias : aliases.entrySet()) {
-      FieldSpec fieldSpec =
-          FieldSpec.builder(int[].class, alias.getValue(), Modifier.STATIC, Modifier.FINAL)
-              .initializer("$N", getShortName(alias.getKey()))
-              .build();
-      unicodeTables.addField(fieldSpec);
-    }
-
-    // Add Categories map (e.g. "Lm" -> Lm).
+    // Categories lookup (e.g. "Lm" -> make_Lm(), "L" -> make_L()).
     {
-      MethodSpec.Builder categoryMethod =
-          MethodSpec.methodBuilder("Categories")
+      MethodSpec.Builder makeCategory =
+          MethodSpec.methodBuilder("makeCategory")
               .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-              .returns(RANGE_MAP_TYPE)
-              .addStatement("$T map = new $T()", RANGE_MAP_TYPE, RANGE_HASHMAP_TYPE);
+              .returns(int[].class)
+              .addParameter(String.class, "name")
+              .beginControlFlow("switch (name)");
 
       for (int category : ranges.keySet()) {
         String shortName = getShortName(category);
-        categoryMethod.addStatement("map.put($S, $L)", shortName, shortName);
+        makeCategory.addCode("case $S:\n  return make_$L();\n", shortName, shortName);
       }
-      for (Map.Entry<String, CodepointRange> container : containers.entrySet()) {
-        categoryMethod.addStatement("map.put($S, $L)", container.getKey(), container.getKey());
+      for (String containerName : containers.keySet()) {
+        makeCategory.addCode("case $S:\n  return make_$L();\n", containerName, containerName);
       }
-      categoryMethod.addStatement("return $T.unmodifiableMap(map)", Collections.class);
-      unicodeTables.addMethod(categoryMethod.build());
-
-      unicodeTables.addField(
-          FieldSpec.builder(RANGE_MAP_TYPE, "CATEGORIES", Modifier.STATIC, Modifier.FINAL)
-              .initializer("Categories()")
-              .build());
+      makeCategory.addCode("default:\n  return null;\n").endControlFlow();
+      unicodeTables.addMethod(makeCategory.build());
+      addCachedLookup("categories", "category", "makeCategory");
     }
 
-    // Add scripts map (e.g. "Katakana" -> Katakana).
+    // Scripts lookup (e.g. "Katakana" -> make_Katakana()).
     {
-      MethodSpec.Builder scriptsMethod =
-          MethodSpec.methodBuilder("Scripts")
+      MethodSpec.Builder makeScript =
+          MethodSpec.methodBuilder("makeScript")
               .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-              .returns(RANGE_MAP_TYPE)
-              .addStatement("$T map = new $T()", RANGE_MAP_TYPE, RANGE_HASHMAP_TYPE);
+              .returns(int[].class)
+              .addParameter(String.class, "name")
+              .beginControlFlow("switch (name)");
 
       for (int script : scriptRanges.keySet()) {
         String scriptName = UScript.getName(script);
-        scriptsMethod.addStatement("map.put($S, $L)", scriptName, scriptName);
+        makeScript.addCode("case $S:\n  return make_$L();\n", scriptName, scriptName);
       }
-      scriptsMethod.addStatement("return $T.unmodifiableMap(map)", Collections.class);
-
-      unicodeTables.addMethod(scriptsMethod.build());
-      unicodeTables.addField(
-          FieldSpec.builder(RANGE_MAP_TYPE, "SCRIPTS", Modifier.STATIC, Modifier.FINAL)
-              .initializer("Scripts()")
-              .build());
+      makeScript.addCode("default:\n  return null;\n").endControlFlow();
+      unicodeTables.addMethod(makeScript.build());
+      addCachedLookup("scripts", "script", "makeScript");
     }
 
+    // Fold scripts lookup.
     {
-      MethodSpec.Builder foldScriptSpec =
-          MethodSpec.methodBuilder("FoldScript")
-              .returns(RANGE_MAP_TYPE)
-              .addModifiers(Modifier.PRIVATE, Modifier.STATIC);
-      foldScriptSpec.addCode("$T map = new $T();", RANGE_MAP_TYPE, RANGE_HASHMAP_TYPE);
+      MethodSpec.Builder makeFoldScript =
+          MethodSpec.methodBuilder("makeFoldScript")
+              .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+              .returns(int[].class)
+              .addParameter(String.class, "name")
+              .beginControlFlow("switch (name)");
 
       for (Integer script : scriptMap.keySet()) {
         String name = UScript.getName(script);
         if (addFoldExceptions("fold" + name, scriptMap.get(script))) {
-          foldScriptSpec.addCode("map.put($S, $L);", name, "fold" + name);
+          makeFoldScript.addCode("case $S:\n  return make_fold$L();\n", name, name);
         }
       }
-
-      foldScriptSpec.addCode("return map;");
-      unicodeTables.addMethod(foldScriptSpec.build());
-
-      unicodeTables.addField(
-          FieldSpec.builder(RANGE_MAP_TYPE, "FOLD_SCRIPT")
-              .addModifiers(Modifier.STATIC, Modifier.FINAL)
-              .initializer("FoldScript()")
-              .build());
+      makeFoldScript.addCode("default:\n  return null;\n").endControlFlow();
+      unicodeTables.addMethod(makeFoldScript.build());
+      addCachedLookup("foldScript", "foldScript", "makeFoldScript");
     }
 
+    // Fold categories lookup.
     {
-      MethodSpec.Builder foldScriptSpec =
-          MethodSpec.methodBuilder("FoldCategory")
-              .returns(RANGE_MAP_TYPE)
-              .addModifiers(Modifier.PRIVATE, Modifier.STATIC);
-      foldScriptSpec.addCode("$T map = new $T();", RANGE_MAP_TYPE, RANGE_HASHMAP_TYPE);
+      MethodSpec.Builder makeFoldCategory =
+          MethodSpec.methodBuilder("makeFoldCategory")
+              .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+              .returns(int[].class)
+              .addParameter(String.class, "name")
+              .beginControlFlow("switch (name)");
 
       for (Integer category : categoryMap.keySet()) {
         String name = getShortName(category);
         if (addFoldExceptions("fold" + name, categoryMap.get(category))) {
-          foldScriptSpec.addCode("map.put($S, $L);", name, "fold" + name);
+          makeFoldCategory.addCode("case $S:\n  return make_fold$L();\n", name, name);
         }
       }
-
-      foldScriptSpec.addCode("return map;");
-      unicodeTables.addMethod(foldScriptSpec.build());
-
-      unicodeTables.addField(
-          FieldSpec.builder(RANGE_MAP_TYPE, "FOLD_CATEGORIES")
-              .addModifiers(Modifier.STATIC, Modifier.FINAL)
-              .initializer("FoldCategory()")
-              .build());
+      makeFoldCategory.addCode("default:\n  return null;\n").endControlFlow();
+      unicodeTables.addMethod(makeFoldCategory.build());
+      addCachedLookup("foldCategories", "foldCategory", "makeFoldCategory");
     }
+
+    unicodeTables.addMethod(
+        MethodSpec.methodBuilder("computeIfAbsent")
+            .addJavadoc(
+                "Returns the cached table for {@code name}, computing and caching it via {@code"
+                    + " factory} if absent. Unlike {@link ConcurrentMap#computeIfAbsent}, this"
+                    + " performs a lock-free {@link ConcurrentMap#get} first (avoiding"
+                    + " synchronization on hash-bucket collisions) and avoids locking or allocating"
+                    + " a {@code ReservationNode} when {@code factory} returns {@code null} (which"
+                    + " is common when probing for script names in {@code categories} or looking up"
+                    + " fold tables).\n")
+            .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+            .returns(int[].class)
+            .addParameter(RANGE_MAP_TYPE, "map")
+            .addParameter(String.class, "name")
+            .addParameter(RANGE_FACTORY_TYPE, "factory")
+            .addStatement("int[] table = map.get(name)")
+            .beginControlFlow("if (table != null)")
+            .addStatement("return table")
+            .endControlFlow()
+            .addStatement("table = factory.apply(name)")
+            .beginControlFlow("if (table == null)")
+            .addStatement("return null")
+            .endControlFlow()
+            .addStatement("int[] existing = map.putIfAbsent(name, table)")
+            .addStatement("return existing != null ? existing : table")
+            .build());
 
     // No instantiating this class!
     unicodeTables.addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
@@ -305,6 +290,22 @@ public class UnicodeTablesGenerator {
   private static String getShortName(int type) {
     return UPropertyAliases.INSTANCE.getPropertyValueName(
         UProperty.GENERAL_CATEGORY, type, UProperty.NameChoice.SHORT);
+  }
+
+  private void addCachedLookup(String cacheFieldName, String lookupMethodName, String factoryName) {
+    unicodeTables.addField(
+        FieldSpec.builder(
+                RANGE_MAP_TYPE, cacheFieldName, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+            .initializer("new $T()", RANGE_CONCURRENT_HASHMAP_TYPE)
+            .build());
+    unicodeTables.addMethod(
+        MethodSpec.methodBuilder(lookupMethodName)
+            .addModifiers(Modifier.STATIC)
+            .returns(int[].class)
+            .addParameter(String.class, "name")
+            .addStatement(
+                "return computeIfAbsent($L, name, UnicodeTables::$L)", cacheFieldName, factoryName)
+            .build());
   }
 
   private String addMakeMethod(CodepointRange r) {
@@ -356,8 +357,7 @@ public class UnicodeTablesGenerator {
   // - delta != 0 marks a contiguous run where simpleFold(r) == r + delta for lo <= r <= hi.
   private static String buildFoldRangesInitializer(SortedMap<Integer, Integer> foldNext) {
     List<Integer> keys = new ArrayList<>(foldNext.keySet());
-    StringBuilder builder = new StringBuilder("new int[] {");
-    boolean first = true;
+    StringBuilder builder = new StringBuilder("new int[] {\n");
     int i = 0;
     int n = keys.size();
     while (i < n) {
@@ -385,11 +385,7 @@ public class UnicodeTablesGenerator {
         hi = keys.get(j - 1);
         i = j;
       }
-      if (!first) {
-        builder.append(",\n");
-      }
-      builder.append(String.format("0x%04X, 0x%04X, %d", r, hi, delta));
-      first = false;
+      builder.append(String.format("0x%04X, 0x%04X, %d,\n", r, hi, delta));
     }
     builder.append("}");
     return builder.toString();
@@ -415,12 +411,7 @@ public class UnicodeTablesGenerator {
       CodepointRange range = new CodepointRange(name);
       range.addAll(diff);
       range.finish();
-
-      FieldSpec field =
-          FieldSpec.builder(int[].class, name, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
-              .initializer("$N()", addMakeMethod(range))
-              .build();
-      unicodeTables.addField(field);
+      addMakeMethod(range);
       return true;
     }
 

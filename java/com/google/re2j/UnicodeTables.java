@@ -8,300 +8,364 @@
 // Do not change this file, your edits will be lost. Instead change UnicodeTablesGenerator.java.
 package com.google.re2j;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.function.Function;
 
 final class UnicodeTables {
-  static final int[] Lu = make_Lu();
+  private static final ConcurrentMap<String, int[]> categories = new ConcurrentHashMap<>();
 
-  static final int[] Ll = make_Ll();
+  private static final ConcurrentMap<String, int[]> scripts = new ConcurrentHashMap<>();
 
-  static final int[] Lt = make_Lt();
+  private static final ConcurrentMap<String, int[]> foldScript = new ConcurrentHashMap<>();
 
-  static final int[] Lm = make_Lm();
-
-  static final int[] Lo = make_Lo();
-
-  static final int[] Mn = make_Mn();
-
-  static final int[] Me = make_Me();
-
-  static final int[] Mc = make_Mc();
-
-  static final int[] Nd = make_Nd();
-
-  static final int[] Nl = make_Nl();
-
-  static final int[] No = make_No();
-
-  static final int[] Zs = make_Zs();
-
-  static final int[] Zl = make_Zl();
-
-  static final int[] Zp = make_Zp();
-
-  static final int[] Cc = make_Cc();
-
-  static final int[] Cf = make_Cf();
-
-  static final int[] Co = make_Co();
-
-  static final int[] Cs = make_Cs();
-
-  static final int[] Pd = make_Pd();
-
-  static final int[] Ps = make_Ps();
-
-  static final int[] Pe = make_Pe();
-
-  static final int[] Pc = make_Pc();
-
-  static final int[] Po = make_Po();
-
-  static final int[] Sm = make_Sm();
-
-  static final int[] Sc = make_Sc();
-
-  static final int[] Sk = make_Sk();
-
-  static final int[] So = make_So();
-
-  static final int[] Pi = make_Pi();
-
-  static final int[] Pf = make_Pf();
-
-  static final int[] P = make_P();
-
-  static final int[] S = make_S();
-
-  static final int[] C = make_C();
-
-  static final int[] Z = make_Z();
-
-  static final int[] L = make_L();
-
-  static final int[] M = make_M();
-
-  static final int[] N = make_N();
-
-  static final int[] Common = make_Common();
-
-  static final int[] Inherited = make_Inherited();
-
-  static final int[] Bamum = make_Bamum();
-
-  static final int[] Arabic = make_Arabic();
-
-  static final int[] Lisu = make_Lisu();
-
-  static final int[] Armenian = make_Armenian();
-
-  static final int[] Bengali = make_Bengali();
-
-  static final int[] Old_South_Arabian = make_Old_South_Arabian();
-
-  static final int[] Bopomofo = make_Bopomofo();
-
-  static final int[] Cherokee = make_Cherokee();
-
-  static final int[] Coptic = make_Coptic();
-
-  static final int[] Cyrillic = make_Cyrillic();
-
-  static final int[] Deseret = make_Deseret();
-
-  static final int[] Devanagari = make_Devanagari();
-
-  static final int[] Ethiopic = make_Ethiopic();
-
-  static final int[] Georgian = make_Georgian();
-
-  static final int[] Gothic = make_Gothic();
-
-  static final int[] Greek = make_Greek();
-
-  static final int[] Gujarati = make_Gujarati();
-
-  static final int[] Gurmukhi = make_Gurmukhi();
-
-  static final int[] Han = make_Han();
-
-  static final int[] Hangul = make_Hangul();
-
-  static final int[] Hebrew = make_Hebrew();
-
-  static final int[] Hiragana = make_Hiragana();
-
-  static final int[] Kannada = make_Kannada();
-
-  static final int[] Katakana = make_Katakana();
-
-  static final int[] Khmer = make_Khmer();
-
-  static final int[] Lao = make_Lao();
-
-  static final int[] Latin = make_Latin();
-
-  static final int[] Malayalam = make_Malayalam();
-
-  static final int[] Mongolian = make_Mongolian();
-
-  static final int[] Myanmar = make_Myanmar();
-
-  static final int[] Ogham = make_Ogham();
-
-  static final int[] Old_Italic = make_Old_Italic();
-
-  static final int[] Oriya = make_Oriya();
-
-  static final int[] Runic = make_Runic();
-
-  static final int[] Sinhala = make_Sinhala();
-
-  static final int[] Syriac = make_Syriac();
-
-  static final int[] Tamil = make_Tamil();
-
-  static final int[] Telugu = make_Telugu();
-
-  static final int[] Thaana = make_Thaana();
-
-  static final int[] Thai = make_Thai();
-
-  static final int[] Tibetan = make_Tibetan();
-
-  static final int[] Canadian_Aboriginal = make_Canadian_Aboriginal();
-
-  static final int[] Yi = make_Yi();
-
-  static final int[] Tagalog = make_Tagalog();
-
-  static final int[] Hanunoo = make_Hanunoo();
-
-  static final int[] Buhid = make_Buhid();
-
-  static final int[] Tagbanwa = make_Tagbanwa();
-
-  static final int[] Braille = make_Braille();
-
-  static final int[] Cypriot = make_Cypriot();
-
-  static final int[] Limbu = make_Limbu();
-
-  static final int[] Linear_B = make_Linear_B();
-
-  static final int[] Osmanya = make_Osmanya();
-
-  static final int[] Shavian = make_Shavian();
-
-  static final int[] Tai_Le = make_Tai_Le();
-
-  static final int[] Ugaritic = make_Ugaritic();
-
-  static final int[] Buginese = make_Buginese();
-
-  static final int[] Glagolitic = make_Glagolitic();
-
-  static final int[] Kharoshthi = make_Kharoshthi();
-
-  static final int[] Syloti_Nagri = make_Syloti_Nagri();
-
-  static final int[] New_Tai_Lue = make_New_Tai_Lue();
-
-  static final int[] Tifinagh = make_Tifinagh();
-
-  static final int[] Old_Persian = make_Old_Persian();
-
-  static final int[] Balinese = make_Balinese();
-
-  static final int[] Batak = make_Batak();
-
-  static final int[] Brahmi = make_Brahmi();
-
-  static final int[] Cham = make_Cham();
-
-  static final int[] Egyptian_Hieroglyphs = make_Egyptian_Hieroglyphs();
-
-  static final int[] Javanese = make_Javanese();
-
-  static final int[] Kayah_Li = make_Kayah_Li();
-
-  static final int[] Lepcha = make_Lepcha();
-
-  static final int[] Mandaic = make_Mandaic();
-
-  static final int[] Nko = make_Nko();
-
-  static final int[] Old_Turkic = make_Old_Turkic();
-
-  static final int[] Phags_Pa = make_Phags_Pa();
-
-  static final int[] Phoenician = make_Phoenician();
-
-  static final int[] Vai = make_Vai();
-
-  static final int[] Cuneiform = make_Cuneiform();
-
-  static final int[] Unknown = make_Unknown();
-
-  static final int[] Carian = make_Carian();
-
-  static final int[] Tai_Tham = make_Tai_Tham();
-
-  static final int[] Lycian = make_Lycian();
-
-  static final int[] Lydian = make_Lydian();
-
-  static final int[] Ol_Chiki = make_Ol_Chiki();
-
-  static final int[] Rejang = make_Rejang();
-
-  static final int[] Saurashtra = make_Saurashtra();
-
-  static final int[] Sundanese = make_Sundanese();
-
-  static final int[] Meetei_Mayek = make_Meetei_Mayek();
-
-  static final int[] Imperial_Aramaic = make_Imperial_Aramaic();
-
-  static final int[] Avestan = make_Avestan();
-
-  static final int[] Kaithi = make_Kaithi();
-
-  static final int[] Inscriptional_Pahlavi = make_Inscriptional_Pahlavi();
-
-  static final int[] Inscriptional_Parthian = make_Inscriptional_Parthian();
-
-  static final int[] Samaritan = make_Samaritan();
-
-  static final int[] Tai_Viet = make_Tai_Viet();
-
-  static final int[] Upper = Lu;
-
-  static final Map<String, int[]> CATEGORIES = Categories();
-
-  static final Map<String, int[]> SCRIPTS = Scripts();
-
-  private static final int[] foldCommon = make_foldCommon();
-
-  private static final int[] foldInherited = make_foldInherited();
-
-  private static final int[] foldGreek = make_foldGreek();
-
-  static final Map<String, int[]> FOLD_SCRIPT = FoldScript();
-
-  private static final int[] foldLu = make_foldLu();
-
-  private static final int[] foldLl = make_foldLl();
-
-  private static final int[] foldLt = make_foldLt();
-
-  private static final int[] foldMn = make_foldMn();
-
-  static final Map<String, int[]> FOLD_CATEGORIES = FoldCategory();
+  private static final ConcurrentMap<String, int[]> foldCategories = new ConcurrentHashMap<>();
 
   private UnicodeTables() {}
+
+  static int[] category(String name) {
+    return computeIfAbsent(categories, name, UnicodeTables::makeCategory);
+  }
+
+  static int[] script(String name) {
+    return computeIfAbsent(scripts, name, UnicodeTables::makeScript);
+  }
+
+  static int[] foldScript(String name) {
+    return computeIfAbsent(foldScript, name, UnicodeTables::makeFoldScript);
+  }
+
+  static int[] foldCategory(String name) {
+    return computeIfAbsent(foldCategories, name, UnicodeTables::makeFoldCategory);
+  }
+
+  /**
+   * Returns the cached table for {@code name}, computing and caching it via {@code factory} if
+   * absent. Unlike {@link ConcurrentMap#computeIfAbsent}, this performs a lock-free {@link
+   * ConcurrentMap#get} first (avoiding synchronization on hash-bucket collisions) and avoids
+   * locking or allocating a {@code ReservationNode} when {@code factory} returns {@code null}
+   * (which is common when probing for script names in {@code categories} or looking up fold
+   * tables).
+   */
+  private static int[] computeIfAbsent(
+      ConcurrentMap<String, int[]> map, String name, Function<String, int[]> factory) {
+    int[] table = map.get(name);
+    if (table != null) {
+      return table;
+    }
+    table = factory.apply(name);
+    if (table == null) {
+      return null;
+    }
+    int[] existing = map.putIfAbsent(name, table);
+    return existing != null ? existing : table;
+  }
+
+  private static int[] makeCategory(String name) {
+    switch (name) {
+      case "Lu":
+        return make_Lu();
+      case "Ll":
+        return make_Ll();
+      case "Lt":
+        return make_Lt();
+      case "Lm":
+        return make_Lm();
+      case "Lo":
+        return make_Lo();
+      case "Mn":
+        return make_Mn();
+      case "Me":
+        return make_Me();
+      case "Mc":
+        return make_Mc();
+      case "Nd":
+        return make_Nd();
+      case "Nl":
+        return make_Nl();
+      case "No":
+        return make_No();
+      case "Zs":
+        return make_Zs();
+      case "Zl":
+        return make_Zl();
+      case "Zp":
+        return make_Zp();
+      case "Cc":
+        return make_Cc();
+      case "Cf":
+        return make_Cf();
+      case "Co":
+        return make_Co();
+      case "Cs":
+        return make_Cs();
+      case "Pd":
+        return make_Pd();
+      case "Ps":
+        return make_Ps();
+      case "Pe":
+        return make_Pe();
+      case "Pc":
+        return make_Pc();
+      case "Po":
+        return make_Po();
+      case "Sm":
+        return make_Sm();
+      case "Sc":
+        return make_Sc();
+      case "Sk":
+        return make_Sk();
+      case "So":
+        return make_So();
+      case "Pi":
+        return make_Pi();
+      case "Pf":
+        return make_Pf();
+      case "P":
+        return make_P();
+      case "S":
+        return make_S();
+      case "C":
+        return make_C();
+      case "Z":
+        return make_Z();
+      case "L":
+        return make_L();
+      case "M":
+        return make_M();
+      case "N":
+        return make_N();
+      default:
+        return null;
+    }
+  }
+
+  private static int[] makeScript(String name) {
+    switch (name) {
+      case "Common":
+        return make_Common();
+      case "Inherited":
+        return make_Inherited();
+      case "Bamum":
+        return make_Bamum();
+      case "Arabic":
+        return make_Arabic();
+      case "Lisu":
+        return make_Lisu();
+      case "Armenian":
+        return make_Armenian();
+      case "Bengali":
+        return make_Bengali();
+      case "Old_South_Arabian":
+        return make_Old_South_Arabian();
+      case "Bopomofo":
+        return make_Bopomofo();
+      case "Cherokee":
+        return make_Cherokee();
+      case "Coptic":
+        return make_Coptic();
+      case "Cyrillic":
+        return make_Cyrillic();
+      case "Deseret":
+        return make_Deseret();
+      case "Devanagari":
+        return make_Devanagari();
+      case "Ethiopic":
+        return make_Ethiopic();
+      case "Georgian":
+        return make_Georgian();
+      case "Gothic":
+        return make_Gothic();
+      case "Greek":
+        return make_Greek();
+      case "Gujarati":
+        return make_Gujarati();
+      case "Gurmukhi":
+        return make_Gurmukhi();
+      case "Han":
+        return make_Han();
+      case "Hangul":
+        return make_Hangul();
+      case "Hebrew":
+        return make_Hebrew();
+      case "Hiragana":
+        return make_Hiragana();
+      case "Kannada":
+        return make_Kannada();
+      case "Katakana":
+        return make_Katakana();
+      case "Khmer":
+        return make_Khmer();
+      case "Lao":
+        return make_Lao();
+      case "Latin":
+        return make_Latin();
+      case "Malayalam":
+        return make_Malayalam();
+      case "Mongolian":
+        return make_Mongolian();
+      case "Myanmar":
+        return make_Myanmar();
+      case "Ogham":
+        return make_Ogham();
+      case "Old_Italic":
+        return make_Old_Italic();
+      case "Oriya":
+        return make_Oriya();
+      case "Runic":
+        return make_Runic();
+      case "Sinhala":
+        return make_Sinhala();
+      case "Syriac":
+        return make_Syriac();
+      case "Tamil":
+        return make_Tamil();
+      case "Telugu":
+        return make_Telugu();
+      case "Thaana":
+        return make_Thaana();
+      case "Thai":
+        return make_Thai();
+      case "Tibetan":
+        return make_Tibetan();
+      case "Canadian_Aboriginal":
+        return make_Canadian_Aboriginal();
+      case "Yi":
+        return make_Yi();
+      case "Tagalog":
+        return make_Tagalog();
+      case "Hanunoo":
+        return make_Hanunoo();
+      case "Buhid":
+        return make_Buhid();
+      case "Tagbanwa":
+        return make_Tagbanwa();
+      case "Braille":
+        return make_Braille();
+      case "Cypriot":
+        return make_Cypriot();
+      case "Limbu":
+        return make_Limbu();
+      case "Linear_B":
+        return make_Linear_B();
+      case "Osmanya":
+        return make_Osmanya();
+      case "Shavian":
+        return make_Shavian();
+      case "Tai_Le":
+        return make_Tai_Le();
+      case "Ugaritic":
+        return make_Ugaritic();
+      case "Buginese":
+        return make_Buginese();
+      case "Glagolitic":
+        return make_Glagolitic();
+      case "Kharoshthi":
+        return make_Kharoshthi();
+      case "Syloti_Nagri":
+        return make_Syloti_Nagri();
+      case "New_Tai_Lue":
+        return make_New_Tai_Lue();
+      case "Tifinagh":
+        return make_Tifinagh();
+      case "Old_Persian":
+        return make_Old_Persian();
+      case "Balinese":
+        return make_Balinese();
+      case "Batak":
+        return make_Batak();
+      case "Brahmi":
+        return make_Brahmi();
+      case "Cham":
+        return make_Cham();
+      case "Egyptian_Hieroglyphs":
+        return make_Egyptian_Hieroglyphs();
+      case "Javanese":
+        return make_Javanese();
+      case "Kayah_Li":
+        return make_Kayah_Li();
+      case "Lepcha":
+        return make_Lepcha();
+      case "Mandaic":
+        return make_Mandaic();
+      case "Nko":
+        return make_Nko();
+      case "Old_Turkic":
+        return make_Old_Turkic();
+      case "Phags_Pa":
+        return make_Phags_Pa();
+      case "Phoenician":
+        return make_Phoenician();
+      case "Vai":
+        return make_Vai();
+      case "Cuneiform":
+        return make_Cuneiform();
+      case "Unknown":
+        return make_Unknown();
+      case "Carian":
+        return make_Carian();
+      case "Tai_Tham":
+        return make_Tai_Tham();
+      case "Lycian":
+        return make_Lycian();
+      case "Lydian":
+        return make_Lydian();
+      case "Ol_Chiki":
+        return make_Ol_Chiki();
+      case "Rejang":
+        return make_Rejang();
+      case "Saurashtra":
+        return make_Saurashtra();
+      case "Sundanese":
+        return make_Sundanese();
+      case "Meetei_Mayek":
+        return make_Meetei_Mayek();
+      case "Imperial_Aramaic":
+        return make_Imperial_Aramaic();
+      case "Avestan":
+        return make_Avestan();
+      case "Kaithi":
+        return make_Kaithi();
+      case "Inscriptional_Pahlavi":
+        return make_Inscriptional_Pahlavi();
+      case "Inscriptional_Parthian":
+        return make_Inscriptional_Parthian();
+      case "Samaritan":
+        return make_Samaritan();
+      case "Tai_Viet":
+        return make_Tai_Viet();
+      default:
+        return null;
+    }
+  }
+
+  private static int[] makeFoldScript(String name) {
+    switch (name) {
+      case "Common":
+        return make_foldCommon();
+      case "Inherited":
+        return make_foldInherited();
+      case "Greek":
+        return make_foldGreek();
+      default:
+        return null;
+    }
+  }
+
+  private static int[] makeFoldCategory(String name) {
+    switch (name) {
+      case "Lu":
+        return make_foldLu();
+      case "Ll":
+        return make_foldLl();
+      case "Lt":
+        return make_foldLt();
+      case "Mn":
+        return make_foldMn();
+      default:
+        return null;
+    }
+  }
 
   private static int[] make_Lu() {
     return new int[] {
@@ -4060,148 +4124,6 @@ final class UnicodeTables {
     };
   }
 
-  private static Map<String, int[]> Categories() {
-    Map<String, int[]> map = new HashMap<String, int[]>();
-    map.put("Lu", Lu);
-    map.put("Ll", Ll);
-    map.put("Lt", Lt);
-    map.put("Lm", Lm);
-    map.put("Lo", Lo);
-    map.put("Mn", Mn);
-    map.put("Me", Me);
-    map.put("Mc", Mc);
-    map.put("Nd", Nd);
-    map.put("Nl", Nl);
-    map.put("No", No);
-    map.put("Zs", Zs);
-    map.put("Zl", Zl);
-    map.put("Zp", Zp);
-    map.put("Cc", Cc);
-    map.put("Cf", Cf);
-    map.put("Co", Co);
-    map.put("Cs", Cs);
-    map.put("Pd", Pd);
-    map.put("Ps", Ps);
-    map.put("Pe", Pe);
-    map.put("Pc", Pc);
-    map.put("Po", Po);
-    map.put("Sm", Sm);
-    map.put("Sc", Sc);
-    map.put("Sk", Sk);
-    map.put("So", So);
-    map.put("Pi", Pi);
-    map.put("Pf", Pf);
-    map.put("P", P);
-    map.put("S", S);
-    map.put("C", C);
-    map.put("Z", Z);
-    map.put("L", L);
-    map.put("M", M);
-    map.put("N", N);
-    return Collections.unmodifiableMap(map);
-  }
-
-  private static Map<String, int[]> Scripts() {
-    Map<String, int[]> map = new HashMap<String, int[]>();
-    map.put("Common", Common);
-    map.put("Inherited", Inherited);
-    map.put("Bamum", Bamum);
-    map.put("Arabic", Arabic);
-    map.put("Lisu", Lisu);
-    map.put("Armenian", Armenian);
-    map.put("Bengali", Bengali);
-    map.put("Old_South_Arabian", Old_South_Arabian);
-    map.put("Bopomofo", Bopomofo);
-    map.put("Cherokee", Cherokee);
-    map.put("Coptic", Coptic);
-    map.put("Cyrillic", Cyrillic);
-    map.put("Deseret", Deseret);
-    map.put("Devanagari", Devanagari);
-    map.put("Ethiopic", Ethiopic);
-    map.put("Georgian", Georgian);
-    map.put("Gothic", Gothic);
-    map.put("Greek", Greek);
-    map.put("Gujarati", Gujarati);
-    map.put("Gurmukhi", Gurmukhi);
-    map.put("Han", Han);
-    map.put("Hangul", Hangul);
-    map.put("Hebrew", Hebrew);
-    map.put("Hiragana", Hiragana);
-    map.put("Kannada", Kannada);
-    map.put("Katakana", Katakana);
-    map.put("Khmer", Khmer);
-    map.put("Lao", Lao);
-    map.put("Latin", Latin);
-    map.put("Malayalam", Malayalam);
-    map.put("Mongolian", Mongolian);
-    map.put("Myanmar", Myanmar);
-    map.put("Ogham", Ogham);
-    map.put("Old_Italic", Old_Italic);
-    map.put("Oriya", Oriya);
-    map.put("Runic", Runic);
-    map.put("Sinhala", Sinhala);
-    map.put("Syriac", Syriac);
-    map.put("Tamil", Tamil);
-    map.put("Telugu", Telugu);
-    map.put("Thaana", Thaana);
-    map.put("Thai", Thai);
-    map.put("Tibetan", Tibetan);
-    map.put("Canadian_Aboriginal", Canadian_Aboriginal);
-    map.put("Yi", Yi);
-    map.put("Tagalog", Tagalog);
-    map.put("Hanunoo", Hanunoo);
-    map.put("Buhid", Buhid);
-    map.put("Tagbanwa", Tagbanwa);
-    map.put("Braille", Braille);
-    map.put("Cypriot", Cypriot);
-    map.put("Limbu", Limbu);
-    map.put("Linear_B", Linear_B);
-    map.put("Osmanya", Osmanya);
-    map.put("Shavian", Shavian);
-    map.put("Tai_Le", Tai_Le);
-    map.put("Ugaritic", Ugaritic);
-    map.put("Buginese", Buginese);
-    map.put("Glagolitic", Glagolitic);
-    map.put("Kharoshthi", Kharoshthi);
-    map.put("Syloti_Nagri", Syloti_Nagri);
-    map.put("New_Tai_Lue", New_Tai_Lue);
-    map.put("Tifinagh", Tifinagh);
-    map.put("Old_Persian", Old_Persian);
-    map.put("Balinese", Balinese);
-    map.put("Batak", Batak);
-    map.put("Brahmi", Brahmi);
-    map.put("Cham", Cham);
-    map.put("Egyptian_Hieroglyphs", Egyptian_Hieroglyphs);
-    map.put("Javanese", Javanese);
-    map.put("Kayah_Li", Kayah_Li);
-    map.put("Lepcha", Lepcha);
-    map.put("Mandaic", Mandaic);
-    map.put("Nko", Nko);
-    map.put("Old_Turkic", Old_Turkic);
-    map.put("Phags_Pa", Phags_Pa);
-    map.put("Phoenician", Phoenician);
-    map.put("Vai", Vai);
-    map.put("Cuneiform", Cuneiform);
-    map.put("Unknown", Unknown);
-    map.put("Carian", Carian);
-    map.put("Tai_Tham", Tai_Tham);
-    map.put("Lycian", Lycian);
-    map.put("Lydian", Lydian);
-    map.put("Ol_Chiki", Ol_Chiki);
-    map.put("Rejang", Rejang);
-    map.put("Saurashtra", Saurashtra);
-    map.put("Sundanese", Sundanese);
-    map.put("Meetei_Mayek", Meetei_Mayek);
-    map.put("Imperial_Aramaic", Imperial_Aramaic);
-    map.put("Avestan", Avestan);
-    map.put("Kaithi", Kaithi);
-    map.put("Inscriptional_Pahlavi", Inscriptional_Pahlavi);
-    map.put("Inscriptional_Parthian", Inscriptional_Parthian);
-    map.put("Samaritan", Samaritan);
-    map.put("Tai_Viet", Tai_Viet);
-    return Collections.unmodifiableMap(map);
-  }
-
   private static int[] make_foldCommon() {
     return new int[] {
       0x039C, 0x03BC, 32,
@@ -4219,14 +4141,6 @@ final class UnicodeTables {
     return new int[] {
       0x00B5, 0x0345, 656,
     };
-  }
-
-  private static Map<String, int[]> FoldScript() {
-    Map<String, int[]> map = new HashMap<String, int[]>();
-    map.put("Common", foldCommon);
-    map.put("Inherited", foldInherited);
-    map.put("Greek", foldGreek);
-    return map;
   }
 
   private static int[] make_foldLu() {
@@ -4448,15 +4362,6 @@ final class UnicodeTables {
       0x0399, 0x03B9, 32,
       0x1FBE, 0x1FBE, 1,
     };
-  }
-
-  private static Map<String, int[]> FoldCategory() {
-    Map<String, int[]> map = new HashMap<String, int[]>();
-    map.put("Lu", foldLu);
-    map.put("Ll", foldLl);
-    map.put("Lt", foldLt);
-    map.put("Mn", foldMn);
-    return map;
   }
 
   static final class CaseOrbit {
@@ -4751,7 +4656,7 @@ final class UnicodeTables {
         0xFF21, 0xFF3A, 32,
         0xFF41, 0xFF5A, -32,
         0x10400, 0x10427, 40,
-        0x10428, 0x1044F, -40
+        0x10428, 0x1044F, -40,
       };
     }
 

@@ -539,7 +539,10 @@ public final class Matcher {
             throw new IllegalArgumentException("named capture group is missing trailing '}'");
           }
           String groupName = replacement.substring(i + 2, j);
-          sb.append(group(groupName));
+          String group = group(groupName);
+          if (group != null) {
+            sb.append(group);
+          }
           i = j + 1;
           last = i;
           continue;

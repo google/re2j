@@ -45,8 +45,6 @@ import javax.lang.model.element.Modifier;
 public class UnicodeTablesGenerator {
   private static final TypeName RANGE_MAP_TYPE =
       ParameterizedTypeName.get(ConcurrentMap.class, String.class, int[].class);
-  private static final TypeName RANGE_CONCURRENT_HASHMAP_TYPE =
-      ParameterizedTypeName.get(ConcurrentHashMap.class, String.class, int[].class);
   private static final TypeName RANGE_FACTORY_TYPE =
       ParameterizedTypeName.get(Function.class, String.class, int[].class);
 
@@ -296,7 +294,7 @@ public class UnicodeTablesGenerator {
     unicodeTables.addField(
         FieldSpec.builder(
                 RANGE_MAP_TYPE, cacheFieldName, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
-            .initializer("new $T()", RANGE_CONCURRENT_HASHMAP_TYPE)
+            .initializer("new $T<>()", ConcurrentHashMap.class)
             .build());
     unicodeTables.addMethod(
         MethodSpec.methodBuilder(lookupMethodName)

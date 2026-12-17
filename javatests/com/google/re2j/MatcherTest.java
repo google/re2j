@@ -459,6 +459,13 @@ public class MatcherTest {
   }
 
   @Test
+  public void testUnmatchedNamedGroupInReplacement() {
+    Pattern pattern = Pattern.compile("(?P<prefix>a)?b");
+    assertEquals("<> <a>", pattern.matcher("b ab").replaceAll("<${prefix}>"));
+    assertEquals("<> ab", pattern.matcher("b ab").replaceFirst("<${prefix}>"));
+  }
+
+  @Test
   public void testNamedGroups() {
     Pattern p =
         Pattern.compile(

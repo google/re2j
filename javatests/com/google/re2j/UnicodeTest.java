@@ -6,15 +6,12 @@
  */
 package com.google.re2j;
 
-import static org.junit.Assert.*;
+import static com.google.common.truth.Truth.assertWithMessage;
 
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
 
-@RunWith(JUnit4.class)
 public class UnicodeTest {
 
   @Test
@@ -24,14 +21,16 @@ public class UnicodeTest {
       if (Unicode.simpleFold(i) == i) {
         continue;
       }
-      if (last == -1 && Unicode.MIN_FOLD != i) {
-        fail(String.format("MIN_FOLD=#%04X should be #%04X", Unicode.MIN_FOLD, i));
+      if (last == -1) {
+        assertWithMessage("MIN_FOLD=#%s should be #%s", hex(Unicode.MIN_FOLD), hex(i))
+            .that(Unicode.MIN_FOLD)
+            .isEqualTo(i);
       }
       last = i;
     }
-    if (Unicode.MAX_FOLD != last) {
-      fail(String.format("MAX_FOLD=#%04X should be #%04X", Unicode.MAX_FOLD, last));
-    }
+    assertWithMessage("MAX_FOLD=#%s should be #%s", hex(Unicode.MAX_FOLD), hex(last))
+        .that(Unicode.MAX_FOLD)
+        .isEqualTo(last);
   }
 
   @Test
@@ -66,14 +65,16 @@ public class UnicodeTest {
     testCases.add(new EqualsIgnoreCaseTest('@', '`', false));
 
     for (EqualsIgnoreCaseTest testCase : testCases) {
-      boolean equals = Unicode.equalsIgnoreCase(testCase.r1, testCase.r2);
-
-      if (testCase.shouldMatch) {
-        assertTrue((char) testCase.r1 + " should be equal to " + (char) testCase.r2, equals);
-      } else {
-        assertFalse((char) testCase.r1 + " should not be equal to " + (char) testCase.r2, equals);
-      }
+      assertWithMessage(
+              "%s should %sbe equal to %s",
+              (char) testCase.r1, testCase.shouldMatch ? "" : "not ", (char) testCase.r2)
+          .that(Unicode.equalsIgnoreCase(testCase.r1, testCase.r2))
+          .isEqualTo(testCase.shouldMatch);
     }
+  }
+
+  private static String hex(int r) {
+    return String.format("%04X", r);
   }
 
   // EqualsIgnoreCaseTest wraps test case parameters for testEqualsIgnoreCase().
@@ -82,7 +83,7 @@ public class UnicodeTest {
     private final int r2;
     private final boolean shouldMatch;
 
-    public EqualsIgnoreCaseTest(int r1, int r2, boolean shouldMatch) {
+    EqualsIgnoreCaseTest(int r1, int r2, boolean shouldMatch) {
       this.r1 = r1;
       this.r2 = r2;
       this.shouldMatch = shouldMatch;

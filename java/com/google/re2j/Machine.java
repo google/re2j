@@ -253,13 +253,15 @@ class Machine {
           if (advance < 0) {
             break;
           }
-          pos += advance;
-          r = in.step(pos);
-          rune = r >> 3;
-          width = r & 7;
-          r = in.step(pos + width);
-          rune1 = r >> 3;
-          width1 = r & 7;
+          if (advance > 0) {
+            pos += advance;
+            r = in.step(pos);
+            rune = r >> 3;
+            width = r & 7;
+            r = in.step(pos + width);
+            rune1 = r >> 3;
+            width1 = r & 7;
+          }
         }
       }
       if (!matched && (pos == 0 || anchor == RE2.UNANCHORED)) {

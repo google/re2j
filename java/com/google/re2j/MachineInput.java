@@ -15,6 +15,8 @@ package com.google.re2j;
  */
 abstract class MachineInput {
 
+  private static final int UTF8_RUNE_ERROR = (0xFFFD << 3) | 1;
+
   static final int EOF = (-1 << 3);
 
   static MachineInput fromUTF8(byte[] b) {
@@ -56,6 +58,63 @@ abstract class MachineInput {
   // Returns the end position in the same units as step().
   abstract int endPos();
 
+  // Decodes the UTF-8 rune starting at b[i] (bounded by end) per RFC 3629, matching Go's
+  // utf8.DecodeRune. Returns EOF if i >= end, or (rune << 3) | width otherwise. Invalid or
+  // truncated sequences (stray continuation bytes, overlong encodings, UTF-16 surrogates, and
+  // values above U+10FFFF) decode to U+FFFD with width 1.
+  static int utf8Step(byte[] b, int i, int end) {
+    if (i >= end) {
+      return EOF;
+    }
+
+    // UTF-8.  RFC 3629 in five lines:
+    //
+    // Unicode code points            UTF-8 encoding (binary)
+    //         00-7F  (7 bits)   0tuvwxyz
+    //     0080-07FF (11 bits)   110pqrst 10uvwxyz
+    //     0800-FFFF (16 bits)   1110jklm 10npqrst 10uvwxyz
+    // 010000-10FFFF (21 bits)   11110efg 10hijklm 10npqrst 10uvwxyz
+    int b0 = b[i] & 0xFF; // zero extend
+    if (b0 < 0x80) {
+      return (b0 << 3) | 1;
+    }
+    int len;
+    int mask;
+    int min;
+    if (b0 < 0xC2) { // 0x80-0xBF stray continuation, 0xC0-0xC1 overlong 2-byte
+      return UTF8_RUNE_ERROR;
+    } else if (b0 < 0xE0) { // 110xxxxx
+      len = 2;
+      mask = 0x1F;
+      min = 0x80;
+    } else if (b0 < 0xF0) { // 1110xxxx
+      len = 3;
+      mask = 0x0F;
+      min = 0x800;
+    } else if (b0 < 0xF5) { // 11110xxx
+      len = 4;
+      mask = 0x07;
+      min = 0x10000;
+    } else {
+      return UTF8_RUNE_ERROR;
+    }
+    if (end - i < len) {
+      return UTF8_RUNE_ERROR;
+    }
+    int r = b0 & mask;
+    for (int k = 1; k < len; k++) {
+      int bk = b[i + k];
+      if ((bk & 0xC0) != 0x80) {
+        return UTF8_RUNE_ERROR;
+      }
+      r = (r << 6) | (bk & 0x3F);
+    }
+    if (r < min || r > 0x10FFFF || (r >= 0xD800 && r <= 0xDFFF)) {
+      return UTF8_RUNE_ERROR;
+    }
+    return (r << 3) | len;
+  }
+
   //// Implementations
 
   // An implementation of MachineInput for UTF-8 byte arrays.
@@ -84,46 +143,7 @@ abstract class MachineInput {
 
     @Override
     int step(int i) {
-      i += start;
-      if (i >= end) {
-        return EOF;
-      }
-
-      // UTF-8.  RFC 3629 in five lines:
-      //
-      // Unicode code points            UTF-8 encoding (binary)
-      //         00-7F  (7 bits)   0tuvwxyz
-      //     0080-07FF (11 bits)   110pqrst 10uvwxyz
-      //     0800-FFFF (16 bits)   1110jklm 10npqrst 10uvwxyz
-      // 010000-10FFFF (21 bits)   11110efg 10hijklm 10npqrst 10uvwxyz
-      int x = b[i++] & 0xff; // zero extend
-      if ((x & 0x80) == 0) {
-        return x << 3 | 1;
-      } else if ((x & 0xE0) == 0xC0) { // 110xxxxx
-        x = x & 0x1F;
-        if (i >= end) {
-          return EOF;
-        }
-        x = x << 6 | (b[i++] & 0x3F);
-        return x << 3 | 2;
-      } else if ((x & 0xF0) == 0xE0) { // 1110xxxx
-        x = x & 0x0F;
-        if (i + 1 >= end) {
-          return EOF;
-        }
-        x = x << 6 | (b[i++] & 0x3F);
-        x = x << 6 | (b[i++] & 0x3F);
-        return x << 3 | 3;
-      } else { // 11110xxx
-        x = x & 0x07;
-        if (i + 2 >= end) {
-          return EOF;
-        }
-        x = x << 6 | (b[i++] & 0x3F);
-        x = x << 6 | (b[i++] & 0x3F);
-        x = x << 6 | (b[i++] & 0x3F);
-        return x << 3 | 4;
-      }
+      return utf8Step(b, i + start, end);
     }
 
     @Override
@@ -133,6 +153,9 @@ abstract class MachineInput {
 
     @Override
     int index(RE2 re2, int pos) {
+      if (re2.prefixUTF8.length == 0) {
+        return 0;
+      }
       pos += start;
       int i = Utils.indexOf(b, re2.prefixUTF8, pos);
       return i < 0 ? i : i - pos;
@@ -157,10 +180,11 @@ abstract class MachineInput {
           if (start < this.start) {
             start = this.start;
           }
-          r1 = step(start) >> 3;
+          int r = step(start - this.start);
+          r1 = (start + (r & 7) == pos) ? (r >> 3) : 0xFFFD;
         }
       }
-      int r2 = pos < this.end ? (step(pos) >> 3) : -1;
+      int r2 = pos < this.end ? (step(pos - this.start) >> 3) : -1;
       return Utils.emptyOpContext(r1, r2);
     }
 

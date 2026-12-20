@@ -7,6 +7,7 @@
 package com.google.re2j;
 
 import static com.google.common.truth.Truth.assertThat;
+import static com.google.common.truth.Truth.assertWithMessage;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -14,19 +15,24 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import com.google.common.base.Splitter;
 import com.google.common.truth.Truth;
+import com.google.testing.junit.testparameterinjector.TestParameter;
+import com.google.testing.junit.testparameterinjector.TestParameterInjector;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
 
 /**
  * Testing the RE2Matcher class.
  *
  * @author afrozm@google.com (Afroz Mohiuddin)
  */
-@RunWith(JUnit4.class)
+@RunWith(TestParameterInjector.class)
 public class MatcherTest {
+
+  private static final int UTF8_RUNE_ERROR = (0xFFFD << 3) | 1;
 
   @Test
   public void testLookingAt() {
@@ -103,11 +109,11 @@ public class MatcherTest {
     // More test cases are covered in PatternTest#testProgramSize.
     Pattern pattern = Pattern.compile("go+d");
     int programSize = pattern.programSize();
-    Truth.assertWithMessage("Pattern program size").that(programSize).isGreaterThan(1);
-    Truth.assertWithMessage("Positive matcher program size")
+    assertWithMessage("Pattern program size").that(programSize).isGreaterThan(1);
+    assertWithMessage("Positive matcher program size")
         .that(pattern.matcher("good").programSize())
         .isEqualTo(programSize);
-    Truth.assertWithMessage("Negative matcher program size")
+    assertWithMessage("Negative matcher program size")
         .that(pattern.matcher("bad").programSize())
         .isEqualTo(programSize);
   }
@@ -701,5 +707,346 @@ public class MatcherTest {
       charPos += Character.charCount(cp);
       bytePos += new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8).length;
     }
+  }
+
+  @Test
+  public void testUtf8StepValidBoundaries(
+      @TestParameter({
+            "0x0000",
+            "0x007F",
+            "0x0080",
+            "0x07FF",
+            "0x0800",
+            "0xD7FF",
+            "0xE000",
+            "0xFFFF",
+            "0x10000",
+            "0x10FFFF"
+          })
+          int cp) {
+    byte[] bytes = new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8);
+    int width = bytes.length;
+    MachineInput in = MachineInput.fromUTF8(bytes);
+    assertWithMessage("step(0) for U+%s (%s)", Integer.toHexString(cp), bytesToHex(bytes))
+        .that(in.step(0))
+        .isEqualTo((cp << 3) | width);
+    assertWithMessage("step(%s) for U+%s (%s)", width, Integer.toHexString(cp), bytesToHex(bytes))
+        .that(in.step(width))
+        .isEqualTo(MachineInput.EOF);
+  }
+
+  @Test
+  public void testUtf8StepStrayContinuation_doesNotConsumeAscii() {
+    byte[] input = {(byte) 0x80, 'a', 'b', 'c'};
+    MachineInput in = MachineInput.fromUTF8(input);
+    assertThat(in.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(1)).isEqualTo(('a' << 3) | 1);
+    assertThat(in.step(2)).isEqualTo(('b' << 3) | 1);
+    assertThat(in.step(3)).isEqualTo(('c' << 3) | 1);
+    assertThat(in.step(4)).isEqualTo(MachineInput.EOF);
+
+    Matcher alternation = Pattern.compile("(?:a|x)bc").matcher(input);
+    assertThat(alternation.find()).isTrue();
+    assertThat(alternation.start()).isEqualTo(1);
+    assertThat(alternation.end()).isEqualTo(4);
+
+    Matcher caseInsensitive = Pattern.compile("(?i)abc").matcher(input);
+    assertThat(caseInsensitive.find()).isTrue();
+    assertThat(caseInsensitive.start()).isEqualTo(1);
+    assertThat(caseInsensitive.end()).isEqualTo(4);
+  }
+
+  @Test
+  public void testUtf8StepStrayContinuation_invalidLeadBytes() {
+    assertAllReplacementRunes(parseHex("80 BF C0 C1"));
+  }
+
+  @Test
+  public void testUtf8StepOverlongEncodings_slash(
+      @TestParameter({"C0 AF", "E0 80 AF", "F0 80 80 AF"}) String hex) {
+    byte[] bytes = parseHex(hex);
+    assertWithMessage("literal '/' on %s", hex)
+        .that(Pattern.compile("/").matcher(bytes).find())
+        .isFalse();
+    assertWithMessage("'[/x]' on %s", hex)
+        .that(Pattern.compile("[/x]").matcher(bytes).find())
+        .isFalse();
+    assertAllReplacementRunes(bytes);
+  }
+
+  @Test
+  public void testUtf8StepOverlongEncodings_maxPerLength(
+      @TestParameter({"C1 BF", "E0 9F BF", "F0 8F BF BF"}) String hex) {
+    assertAllReplacementRunes(parseHex(hex));
+  }
+
+  @Test
+  public void testUtf8StepSurrogatesAndOutOfRange(
+      @TestParameter({
+            "ED A0 80", // U+D800
+            "ED BF BF", // U+DFFF
+            "F4 90 80 80", // U+110000
+            "F5 80 80 80",
+            "FF",
+          })
+          String hex) {
+    assertAllReplacementRunes(parseHex(hex));
+  }
+
+  @Test
+  public void testUtf8StepTruncatedSequences_atEndOfInput(
+      @TestParameter({"C2", "E2", "E2 82", "F0", "F0 90", "F0 90 80"}) String hex) {
+    assertAllReplacementRunes(parseHex(hex));
+  }
+
+  @Test
+  public void testUtf8StepTruncatedSequences_explicitEndBound() {
+    MachineInput slice = MachineInput.fromUTF8(parseHex("C2 A2"), 0, 1);
+    assertThat(slice.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(slice.step(1)).isEqualTo(MachineInput.EOF);
+  }
+
+  @Test
+  public void testUtf8StepNonZeroStartSlice_complete() {
+    MachineInput nonZeroComplete =
+        MachineInput.fromUTF8(new byte[] {'x', (byte) 0xC3, (byte) 0xA9, 'y'}, 1, 3);
+    assertThat(nonZeroComplete.step(0)).isEqualTo((0x00E9 << 3) | 2);
+    assertThat(nonZeroComplete.step(2)).isEqualTo(MachineInput.EOF);
+  }
+
+  @Test
+  public void testUtf8StepNonZeroStartSlice_midSequence() {
+    MachineInput nonZeroMidSequence =
+        MachineInput.fromUTF8(new byte[] {(byte) 0xC3, (byte) 0xA9, 'y'}, 1, 3);
+    assertThat(nonZeroMidSequence.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(nonZeroMidSequence.step(1)).isEqualTo(('y' << 3) | 1);
+    assertThat(nonZeroMidSequence.step(2)).isEqualTo(MachineInput.EOF);
+  }
+
+  @Test
+  public void testUtf8StepNonZeroStartSlice_truncated() {
+    MachineInput nonZeroTruncated =
+        MachineInput.fromUTF8(new byte[] {'x', (byte) 0xC3, (byte) 0xA9}, 1, 2);
+    assertThat(nonZeroTruncated.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(nonZeroTruncated.step(1)).isEqualTo(MachineInput.EOF);
+  }
+
+  @Test
+  public void testUtf8StepInvalidContinuation_twoByte() {
+    byte[] twoByte = {(byte) 0xC2, 'a'};
+    MachineInput in = MachineInput.fromUTF8(twoByte);
+    assertThat(in.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(1)).isEqualTo(('a' << 3) | 1);
+    Matcher m = Pattern.compile("[ax]").matcher(twoByte);
+    assertThat(m.find()).isTrue();
+    assertThat(m.start()).isEqualTo(1);
+  }
+
+  @Test
+  public void testUtf8StepInvalidContinuation_threeByteBadB1() {
+    byte[] threeByte = {(byte) 0xE2, 'a', (byte) 0x82};
+    MachineInput in = MachineInput.fromUTF8(threeByte);
+    assertThat(in.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(1)).isEqualTo(('a' << 3) | 1);
+    assertThat(in.step(2)).isEqualTo(UTF8_RUNE_ERROR);
+  }
+
+  @Test
+  public void testUtf8StepInvalidContinuation_threeByteBadB2() {
+    byte[] threeByte = {(byte) 0xE2, (byte) 0x82, 'a'};
+    MachineInput in = MachineInput.fromUTF8(threeByte);
+    assertThat(in.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(1)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(2)).isEqualTo(('a' << 3) | 1);
+    Matcher m = Pattern.compile("[ax]").matcher(threeByte);
+    assertThat(m.find()).isTrue();
+    assertThat(m.start()).isEqualTo(2);
+  }
+
+  @Test
+  public void testUtf8StepInvalidContinuation_fourByteBadB1() {
+    byte[] fourByte = {(byte) 0xF0, 'a', (byte) 0x80, (byte) 0x80};
+    MachineInput in = MachineInput.fromUTF8(fourByte);
+    assertThat(in.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(1)).isEqualTo(('a' << 3) | 1);
+    assertThat(in.step(2)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(3)).isEqualTo(UTF8_RUNE_ERROR);
+  }
+
+  @Test
+  public void testUtf8StepInvalidContinuation_fourByteBadB2() {
+    byte[] fourByte = {(byte) 0xF0, (byte) 0x90, 'a', (byte) 0x80};
+    MachineInput in = MachineInput.fromUTF8(fourByte);
+    assertThat(in.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(1)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(2)).isEqualTo(('a' << 3) | 1);
+    assertThat(in.step(3)).isEqualTo(UTF8_RUNE_ERROR);
+  }
+
+  @Test
+  public void testUtf8StepInvalidContinuation_fourByteBadB3() {
+    byte[] fourByte = {(byte) 0xF0, (byte) 0x90, (byte) 0x80, 'a'};
+    MachineInput in = MachineInput.fromUTF8(fourByte);
+    assertThat(in.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(1)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(2)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(in.step(3)).isEqualTo(('a' << 3) | 1);
+    Matcher m = Pattern.compile("[ax]").matcher(fourByte);
+    assertThat(m.find()).isTrue();
+    assertThat(m.start()).isEqualTo(3);
+  }
+
+  @Test
+  public void testUtf8StepInvalidContinuation_atLeast0xC0(
+      @TestParameter({
+            "C2 C0",
+            "E2 C0 80",
+            "F0 C0 80 80",
+            "F0 90 C0 80",
+            "F0 90 80 C0",
+          })
+          String hex) {
+    assertAllReplacementRunes(parseHex(hex));
+  }
+
+  @Test
+  public void testUtf8StepInvalidContinuation_resyncAfterTwoByteLead() {
+    MachineInput resync = MachineInput.fromUTF8(parseHex("C2 C2 80"));
+    assertThat(resync.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(resync.step(1)).isEqualTo((0x0080 << 3) | 2);
+  }
+
+  @Test
+  public void testUtf8StepInvalidContinuation_resyncAfterThreeBytePrefix() {
+    MachineInput resync = MachineInput.fromUTF8(parseHex("E2 82 C2 80"));
+    assertThat(resync.step(0)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(resync.step(1)).isEqualTo(UTF8_RUNE_ERROR);
+    assertThat(resync.step(2)).isEqualTo((0x0080 << 3) | 2);
+  }
+
+  @Test
+  public void testUtf8LoadGroupDoesNotTruncateFollowingMultibyteRune_twoByte() {
+    byte[] input = "a\u00E9".getBytes(StandardCharsets.UTF_8);
+
+    Matcher replacement = Pattern.compile("(a)(\uFFFD)?").matcher(input);
+    assertThat(replacement.find()).isTrue();
+    assertThat(replacement.group(1)).isEqualTo("a");
+    assertThat(replacement.group(2)).isNull();
+    assertThat(replacement.end()).isEqualTo(1);
+
+    Matcher negated = Pattern.compile("(a)([^\u00E9])?").matcher(input);
+    assertThat(negated.find()).isTrue();
+    assertThat(negated.group(1)).isEqualTo("a");
+    assertThat(negated.group(2)).isNull();
+    assertThat(negated.end()).isEqualTo(1);
+  }
+
+  @Test
+  public void testUtf8LoadGroupDoesNotTruncateFollowingMultibyteRune_threeAndFourByte(
+      @TestParameter({"a\u20AC", "a\uD800\uDF48"}) String sample) {
+    Matcher m = Pattern.compile("(a)(\uFFFD)?").matcher(sample.getBytes(StandardCharsets.UTF_8));
+    assertThat(m.find()).isTrue();
+    assertThat(m.group(2)).isNull();
+    assertThat(m.end()).isEqualTo(1);
+  }
+
+  @Test
+  public void testUtf8Context_wordBoundaryAfterInvalidByte() {
+    Matcher wordBoundary = Pattern.compile("\\bb").matcher(new byte[] {'a', (byte) 0x80, 'b'});
+    assertThat(wordBoundary.find()).isTrue();
+    assertThat(wordBoundary.start()).isEqualTo(2);
+    assertThat(wordBoundary.end()).isEqualTo(3);
+  }
+
+  @Test
+  public void testUtf8Context_multilineStartAfterInvalidByte() {
+    assertThat(Pattern.compile("(?m)^a").matcher(new byte[] {'\n', (byte) 0x80, 'a'}).find())
+        .isFalse();
+    assertThat(Pattern.compile("(?m)^a").matcher(new byte[] {'\n', (byte) 0xC2, 'a'}).find())
+        .isFalse();
+  }
+
+  @Test
+  public void testUtf8Context_nonZeroStartSlice() {
+    MachineInput slice =
+        MachineInput.fromUTF8(new byte[] {'\n', (byte) 0xC3, (byte) 0xA9, 'b'}, 1, 4);
+    assertThat(slice.context(0)).isEqualTo(Utils.emptyOpContext(-1, 0x00E9));
+    assertThat(slice.context(2)).isEqualTo(Utils.emptyOpContext(0x00E9, 'b'));
+  }
+
+  @Test
+  public void testUtf8IndexReplacementCharPrefix_singleInvalidByte() {
+    Matcher single = Pattern.compile("\uFFFD").matcher(parseHex("80"));
+    assertThat(single.find()).isTrue();
+    assertThat(single.start()).isEqualTo(0);
+    assertThat(single.end()).isEqualTo(1);
+  }
+
+  @Test
+  public void testUtf8IndexReplacementCharPrefix_asciiThenInvalidByte() {
+    Matcher prefixed = Pattern.compile("a\uFFFD").matcher(new byte[] {'x', 'a', (byte) 0x80});
+    assertThat(prefixed.find()).isTrue();
+    assertThat(prefixed.start()).isEqualTo(1);
+    assertThat(prefixed.end()).isEqualTo(3);
+  }
+
+  @Test
+  public void testUtf8IndexReplacementCharPrefix_asciiPrefixRepeatedBeforeInvalidByte() {
+    Matcher m = Pattern.compile("a\uFFFD").matcher(new byte[] {'a', 'x', 'a', (byte) 0x80});
+    assertThat(m.find()).isTrue();
+    assertThat(m.start()).isEqualTo(2);
+    assertThat(m.end()).isEqualTo(4);
+  }
+
+  @Test
+  public void testUtf8IndexReplacementCharPrefix_literalReplacementChar() {
+    Matcher literal = Pattern.compile("\uFFFD").matcher(parseHex("EF BF BD"));
+    assertThat(literal.find()).isTrue();
+    assertThat(literal.start()).isEqualTo(0);
+    assertThat(literal.end()).isEqualTo(3);
+  }
+
+  @Test
+  public void testUtf8IndexReplacementCharPrefix_noMatch() {
+    assertThat(Pattern.compile("\uFFFD").matcher(new byte[] {'a', 'b', 'c'}).find()).isFalse();
+    assertThat(Pattern.compile("\uFFFD").matcher(new byte[0]).find()).isFalse();
+  }
+
+  private static void assertAllReplacementRunes(byte[] bytes) {
+    String hex = bytesToHex(bytes);
+    MachineInput in = MachineInput.fromUTF8(bytes);
+    for (int i = 0; i < bytes.length; i++) {
+      assertWithMessage("bytes=[%s] index=%s", hex, i).that(in.step(i)).isEqualTo(UTF8_RUNE_ERROR);
+    }
+    assertWithMessage("bytes=[%s] index=%s (EOF)", hex, bytes.length)
+        .that(in.step(bytes.length))
+        .isEqualTo(MachineInput.EOF);
+    assertWithMessage("bytes=[%s] matches ^\\uFFFD+$", hex)
+        .that(Pattern.compile("^\uFFFD+$").matcher(bytes).matches())
+        .isTrue();
+  }
+
+  private static byte[] parseHex(String hex) {
+    List<String> parts = Splitter.on(' ').splitToList(hex);
+    byte[] bytes = new byte[parts.size()];
+    for (int i = 0; i < parts.size(); i++) {
+      bytes[i] = (byte) Integer.parseInt(parts.get(i), 16);
+    }
+    return bytes;
+  }
+
+  private static String bytesToHex(byte[] bytes) {
+    StringBuilder sb = new StringBuilder(bytes.length * 3);
+    for (int i = 0; i < bytes.length; i++) {
+      if (i > 0) {
+        sb.append(' ');
+      }
+      int v = bytes[i] & 0xFF;
+      if (v < 0x10) {
+        sb.append('0');
+      }
+      sb.append(Integer.toHexString(v));
+    }
+    return sb.toString();
   }
 }

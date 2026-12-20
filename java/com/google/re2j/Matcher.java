@@ -298,9 +298,15 @@ public final class Matcher {
     // If we don't, they evaluate to new String[] {"ab", "a", "b", null}
     // We know it won't affect the total matched because the previous call
     // to match included the extra character, and it was not matched then.
-    int end = groups[1] + 1;
-    if (end > inputLength) {
-      end = inputLength;
+    // For UTF-8, include the full trailing rune so a multi-byte sequence is not
+    // truncated into U+FFFD.
+    int end = groups[1];
+    if (end < inputLength) {
+      if (matcherInput.getEncoding() == MatcherInput.Encoding.UTF_8) {
+        end += MachineInput.utf8Step(matcherInput.asBytes(), end, inputLength) & 7;
+      } else {
+        end++;
+      }
     }
 
     boolean ok =

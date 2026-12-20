@@ -190,8 +190,12 @@ class RE2 {
     StringBuilder prefixBuilder = new StringBuilder();
     re2.prefixComplete = prog.prefix(prefixBuilder);
     re2.prefix = prefixBuilder.toString();
+    // Invalid UTF-8 bytes decode to U+FFFD without matching EF BF BD, so only the prefix before
+    // any U+FFFD is safe for raw-byte search.
+    int replacement = re2.prefix.indexOf('\uFFFD');
+    String utf8Prefix = replacement >= 0 ? re2.prefix.substring(0, replacement) : re2.prefix;
     try {
-      re2.prefixUTF8 = re2.prefix.getBytes("UTF-8");
+      re2.prefixUTF8 = utf8Prefix.getBytes("UTF-8");
     } catch (UnsupportedEncodingException e) {
       throw new IllegalStateException("can't happen");
     }

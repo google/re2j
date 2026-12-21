@@ -9,6 +9,8 @@
 
 package com.google.re2j;
 
+import static com.google.common.truth.Truth.assertThat;
+import static com.google.re2j.Parser.MAX_HEIGHT;
 import static com.google.re2j.RE2.FOLD_CASE;
 import static com.google.re2j.RE2.LITERAL;
 import static com.google.re2j.RE2.MATCH_NL;
@@ -19,6 +21,7 @@ import static com.google.re2j.RE2.POSIX;
 import static com.google.re2j.RE2.UNICODE_GROUPS;
 import static com.google.re2j.RE2.WAS_DOLLAR;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 
 import com.google.common.truth.Truth;
@@ -628,5 +631,142 @@ public class ParserTest {
         assertEquals(String.format("parse(%s) -> %s", tt[0], s), s, ns);
       }
     }
+  }
+
+  @Test
+  public void testMaxHeight() {
+    // Leaf literal has height 1, so MAX_HEIGHT - 1 wrapping captures reach MAX_HEIGHT.
+    String atLimit = nestedGroup("(", "a", MAX_HEIGHT - 1);
+    RE2 compiled = RE2.compile(atLimit);
+    assertThat(compiled.match("a")).isTrue();
+    assertThat(compiled.match("b")).isFalse();
+
+    // Redundant non-capturing and flag-scoped groups do not add AST nodes.
+    String nonCapturing = nestedGroup("(?:", "a", MAX_HEIGHT + 100);
+    assertThat(RE2.compile(nonCapturing).match("a")).isTrue();
+
+    String flagScoped = nestedGroup("(?i:", "a", MAX_HEIGHT + 100);
+    assertThat(RE2.compile(flagScoped).match("A")).isTrue();
+
+    // Inline flag change does not add an AST node.
+    String inlineFlagAtLimit = nestedGroup("(", "(?i)a", MAX_HEIGHT - 1);
+    assertThat(RE2.compile(inlineFlagAtLimit).match("A")).isTrue();
+  }
+
+  @Test
+  public void testExceedsMaxHeight_capturingGroups() {
+    String pattern = nestedGroup("(", "a", MAX_HEIGHT);
+    PatternSyntaxException e =
+        assertThrows(PatternSyntaxException.class, () -> Parser.parse(pattern, PERL));
+    assertThat(e.getDescription()).isEqualTo("expression nests too deeply");
+  }
+
+  @Test
+  public void testExceedsMaxHeight_namedCapture() {
+    String pattern = nestedGroup("(", "(?P<g>a)", MAX_HEIGHT - 1);
+    PatternSyntaxException e =
+        assertThrows(PatternSyntaxException.class, () -> Parser.parse(pattern, PERL));
+    assertThat(e.getDescription()).isEqualTo("expression nests too deeply");
+  }
+
+  @Test
+  public void testExceedsMaxHeight_compoundGroupsUnderMaxParens() {
+    // Fewer than MAX_HEIGHT parentheses, but each level adds multiple AST nodes.
+    int depth = MAX_HEIGHT / 4;
+    String pattern = repeat("(x(", depth) + "a{0,1000}" + repeat(")?|y)?", depth);
+    PatternSyntaxException e =
+        assertThrows(PatternSyntaxException.class, () -> Parser.parse(pattern, PERL));
+    assertThat(e.getDescription()).isEqualTo("expression nests too deeply");
+  }
+
+  @Test
+  public void testExceedsMaxHeight_nonCapturingWithQuantifier() {
+    String pattern = repeat("(?:x", MAX_HEIGHT) + "a" + repeat(")?", MAX_HEIGHT);
+    PatternSyntaxException e =
+        assertThrows(PatternSyntaxException.class, () -> Parser.parse(pattern, PERL));
+    assertThat(e.getDescription()).isEqualTo("expression nests too deeply");
+  }
+
+  @Test
+  public void testExceedsMaxHeight_posixStackedQuantifiers() {
+    String pattern = "a" + repeat("*", MAX_HEIGHT);
+    PatternSyntaxException e =
+        assertThrows(PatternSyntaxException.class, () -> RE2.compilePOSIX(pattern));
+    assertThat(e.getDescription()).isEqualTo("expression nests too deeply");
+  }
+
+  @Test
+  public void testExceedsMaxHeight_prefixFactoring() {
+    int count = MAX_HEIGHT / 2 + 10;
+    StringBuilder sb = new StringBuilder();
+    for (int i = 1; i <= count; i++) {
+      if (i > 1) {
+        sb.append('|');
+      }
+      for (int j = 0; j < i; j++) {
+        sb.append('a');
+      }
+    }
+    String pattern = sb.toString();
+    PatternSyntaxException e =
+        assertThrows(PatternSyntaxException.class, () -> Parser.parse(pattern, PERL));
+    assertThat(e.getDescription()).isEqualTo("expression nests too deeply");
+  }
+
+  @Test
+  public void testExceedsMaxHeight_factorDepth() {
+    String prefix = repeat("a[0-1]", MAX_HEIGHT);
+    String pattern = prefix + "x|" + prefix + "y";
+    PatternSyntaxException e =
+        assertThrows(PatternSyntaxException.class, () -> Parser.parse(pattern, PERL));
+    assertThat(e.getDescription()).isEqualTo("expression nests too deeply");
+  }
+
+  @Test
+  public void testManySequentialAlternations() {
+    int count = MAX_HEIGHT + 10;
+    assertThat(RE2.compile(repeat("(a|aa)", count)).match(repeat("a", count))).isTrue();
+  }
+
+  @Test
+  public void testMaxHeight_factorRoundTwoRecomputesHeight() {
+    RE2 atLimit = RE2.compile(nestedGroup("(", "a{2}.b|a{2}d", MAX_HEIGHT - 4));
+    assertThat(atLimit.match("aaxb")).isTrue();
+    assertThat(atLimit.match("aad")).isTrue();
+
+    String overLimit = nestedGroup("(", "a{2}.b|a{2}d", MAX_HEIGHT - 3);
+    PatternSyntaxException e =
+        assertThrows(PatternSyntaxException.class, () -> Parser.parse(overLimit, PERL));
+    assertThat(e.getDescription()).isEqualTo("expression nests too deeply");
+  }
+
+  @Test
+  public void testUnclosedParensBeyondMaxHeight() {
+    // Unclosed '(' never builds a deep AST; the iterative parser reports the missing ')'.
+    String pattern = repeat("(", MAX_HEIGHT + 100);
+    PatternSyntaxException e =
+        assertThrows(PatternSyntaxException.class, () -> Parser.parse(pattern, PERL));
+    assertThat(e.getDescription()).isEqualTo("missing closing )");
+  }
+
+  @Test
+  public void testManySequentialGroups() {
+    int count = 2 * MAX_HEIGHT;
+    String pattern = repeat("(a)", count);
+    RE2 compiled = RE2.compile(pattern);
+    assertThat(compiled.match(repeat("a", count))).isTrue();
+    assertThat(compiled.match(repeat("a", count - 1))).isFalse();
+  }
+
+  private static String repeat(String s, int count) {
+    StringBuilder sb = new StringBuilder(s.length() * count);
+    for (int i = 0; i < count; i++) {
+      sb.append(s);
+    }
+    return sb.toString();
+  }
+
+  private static String nestedGroup(String open, String body, int depth) {
+    return repeat(open, depth) + body + repeat(")", depth);
   }
 }

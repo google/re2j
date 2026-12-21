@@ -15,6 +15,7 @@ package com.google.re2j;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 
 /**
@@ -40,6 +41,14 @@ class Parser {
       "missing argument to repetition operator";
   private static final String ERR_TRAILING_BACKSLASH = "trailing backslash at end of expression";
   private static final String ERR_DUPLICATE_NAMED_CAPTURE = "duplicate capture group name";
+  private static final String ERR_NESTING_DEPTH = "expression nests too deeply";
+
+  // Maximum height of a parsed Regexp tree (mirroring Go's regexp/syntax maxHeight).
+  // The parser uses an explicit stack, but subsequent passes (Regexp.maxCap,
+  // Simplify.simplify, Compiler.compileRegexp, equals, hashCode) traverse the tree
+  // recursively. Tracking height across all nodes is skipped until MAX_HEIGHT
+  // Regexp instances have been allocated.
+  static final int MAX_HEIGHT = 1000;
 
   // Hack to expose ArrayList.removeRange().
   private static class Stack extends ArrayList<Regexp> {
@@ -58,6 +67,12 @@ class Parser {
   private final Stack stack = new Stack();
   private Regexp free;
   private int numCap = 0; // number of capturing groups seen
+  private int numRegexp = 0; // number of Regexp instances allocated
+  // Guards top-down collapse()/factor() recursion before enclosing CONCAT nodes reach checkHeight.
+  private int factorDepth = 0;
+  // Cached node heights, lazily allocated. Uses identity semantics because Regexp mutates in place
+  // and its equals/hashCode recurse over subs.
+  private IdentityHashMap<Regexp, Integer> height;
   private final Map<String, Integer> namedGroups = new HashMap<String, Integer>();
 
   Parser(String wholeRegexp, int flags) {
@@ -74,15 +89,54 @@ class Parser {
       re.op = op;
     } else {
       re = new Regexp(op);
+      numRegexp++;
     }
     return re;
   }
 
   private void reuse(Regexp re) {
+    if (height != null) {
+      height.remove(re);
+    }
     if (re.subs != null && re.subs.length > 0) {
       re.subs[0] = free;
     }
     free = re;
+  }
+
+  private void checkHeight(Regexp re) {
+    if (numRegexp < MAX_HEIGHT) {
+      return;
+    }
+    if (height == null) {
+      height = new IdentityHashMap<>();
+      for (int i = 0; i < stack.size(); i++) {
+        checkHeight(stack.get(i));
+      }
+    }
+    if (calcHeight(re, /* force= */ true) > MAX_HEIGHT) {
+      throw new PatternSyntaxException(ERR_NESTING_DEPTH, wholeRegexp);
+    }
+  }
+
+  private int calcHeight(Regexp re, boolean force) {
+    if (!force) {
+      Integer cached = height.get(re);
+      if (cached != null) {
+        return cached;
+      }
+    }
+    int h = 1;
+    if (re.subs != null) {
+      for (Regexp sub : re.subs) {
+        int hsub = calcHeight(sub, /* force= */ false);
+        if (h < 1 + hsub) {
+          h = 1 + hsub;
+        }
+      }
+    }
+    height.put(re, h);
+    return h;
   }
 
   // Parse stack manipulation.
@@ -138,6 +192,7 @@ class Parser {
     }
 
     stack.add(re);
+    checkHeight(re);
     return re;
   }
 
@@ -253,6 +308,7 @@ class Parser {
     re.flags = flags;
     re.subs = new Regexp[] {sub};
     stack.set(n - 1, re);
+    checkHeight(re);
   }
 
   // concat replaces the top of the stack (above the topmost '|' or '(') with
@@ -340,13 +396,21 @@ class Parser {
     re.subs = newsubs;
 
     if (op == Regexp.Op.ALTERNATE) {
-      re.subs = factor(re.subs, re.flags);
+      if (++factorDepth > MAX_HEIGHT) {
+        throw new PatternSyntaxException(ERR_NESTING_DEPTH, wholeRegexp);
+      }
+      try {
+        re.subs = factor(re.subs, re.flags);
+      } finally {
+        factorDepth--;
+      }
       if (re.subs.length == 1) {
         Regexp old = re;
         re = re.subs[0];
         reuse(old);
       }
     }
+    checkHeight(re);
     return re;
   }
 
@@ -447,11 +511,13 @@ class Parser {
 
         for (int j = start; j < i; j++) {
           array[s + j] = removeLeadingString(array[s + j], strlen);
+          checkHeight(array[s + j]);
         }
         // Recurse.
         Regexp suffix = collapse(subarray(array, s + start, s + i), Regexp.Op.ALTERNATE);
         Regexp re = newRegexp(Regexp.Op.CONCAT);
         re.subs = new Regexp[] {prefix, suffix};
+        checkHeight(re);
         array[lenout++] = re;
       }
 
@@ -506,11 +572,13 @@ class Parser {
         for (int j = start; j < i; j++) {
           boolean reuse = j != start; // prefix came from sub[start]
           array[s + j] = removeLeadingRegexp(array[s + j], reuse);
+          checkHeight(array[s + j]);
         }
         // recurse
         Regexp suffix = collapse(subarray(array, s + start, s + i), Regexp.Op.ALTERNATE);
         Regexp re = newRegexp(Regexp.Op.CONCAT);
         re.subs = new Regexp[] {prefix, suffix};
+        checkHeight(re);
         array[lenout++] = re;
       }
 

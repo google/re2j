@@ -85,7 +85,7 @@ dependencies {
 
   testCompile 'junit:junit:4.13.2'
   testCompile 'com.google.testparameterinjector:test-parameter-injector:1.18'
-  testCompile 'com.google.truth:truth:0.36'
+  testCompile 'com.google.truth:truth:1.4.4'
 
   // Cobertura requires slf4j at runtime
   testRuntime "org.slf4j:slf4j-api:1.7.10"

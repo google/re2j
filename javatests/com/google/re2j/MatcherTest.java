@@ -1036,6 +1036,30 @@ public class MatcherTest {
     assertThat(Pattern.compile("\uFFFD").matcher(new byte[0]).find()).isFalse();
   }
 
+  @Test
+  public void testZeroRepeatCapturingGroupIsUnmatched() {
+    Matcher single = Pattern.compile("(a){0}").matcher("");
+    assertThat(single.matches()).isTrue();
+    assertThat(single.groupCount()).isEqualTo(1);
+    assertThat(single.group(1)).isNull();
+    assertThat(single.start(1)).isEqualTo(-1);
+    assertThat(single.end(1)).isEqualTo(-1);
+
+    Matcher trailing = Pattern.compile("(a)(b){0}").matcher("a");
+    assertThat(trailing.matches()).isTrue();
+    assertThat(trailing.groupCount()).isEqualTo(2);
+    assertThat(trailing.group(1)).isEqualTo("a");
+    assertThat(trailing.group(2)).isNull();
+    assertThat(trailing.start(2)).isEqualTo(-1);
+    assertThat(trailing.end(2)).isEqualTo(-1);
+
+    Matcher named = Pattern.compile("(?P<x>a){0}b").matcher("b");
+    assertThat(named.matches()).isTrue();
+    assertThat(named.group("x")).isNull();
+    assertThat(named.start("x")).isEqualTo(-1);
+    assertThat(named.end("x")).isEqualTo(-1);
+  }
+
   private static void assertAllReplacementRunes(byte[] bytes) {
     String hex = bytesToHex(bytes);
     MachineInput in = MachineInput.fromUTF8(bytes);

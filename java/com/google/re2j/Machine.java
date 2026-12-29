@@ -218,7 +218,8 @@ class Machine {
       return false;
     }
     matched = false;
-    Arrays.fill(matchcap, 0, prog.numCap, -1);
+    // The caller can request captures removed by simplification, e.g. (a){0}.
+    Arrays.fill(matchcap, 0, ncap, -1);
     Queue runq = q0, nextq = q1;
     int r = in.step(pos);
     int rune = r >> 3;

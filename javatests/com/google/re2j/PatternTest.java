@@ -207,6 +207,26 @@ public class PatternTest {
     assertEquals(expected, Pattern.compile(pattern).namedGroups());
   }
 
+  @Test
+  public void testNamedGroupsAfterRepeatSimplification() {
+    Pattern pattern = Pattern.compile("(?P<x>a){1}");
+    assertThat(pattern.namedGroups()).containsExactly("x", 1);
+    Matcher matcher = pattern.matcher("a");
+    assertTrue(matcher.matches());
+    assertEquals("a", matcher.group("x"));
+
+    Matcher repeated = Pattern.compile("(?P<x>.){2}").matcher("ab");
+    assertTrue(repeated.matches());
+    assertEquals("b", repeated.group("x"));
+
+    Matcher absent = Pattern.compile("(?P<x>a){0}").matcher("");
+    assertTrue(absent.matches());
+    assertThat(absent.group(1)).isNull();
+    assertThat(absent.group("x")).isNull();
+    assertEquals(-1, absent.start("x"));
+    assertEquals(-1, absent.end("x"));
+  }
+
   // See https://github.com/google/re2j/issues/93.
   @Test
   public void testIssue93() {

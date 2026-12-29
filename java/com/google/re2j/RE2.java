@@ -183,9 +183,9 @@ class RE2 {
   // Exposed to ExecTests.
   static RE2 compileImpl(String expr, int mode, boolean longest) throws PatternSyntaxException {
     Regexp re = Parser.parse(expr, mode);
-    int maxCap = re.maxCap(); // (may shrink during simplify)
-    re = Simplify.simplify(re);
-    Prog prog = Compiler.compileRegexp(re);
+    // Simplification can replace the root carrying the group names and remove captures.
+    int maxCap = re.maxCap();
+    Prog prog = Compiler.compileRegexp(Simplify.simplify(re));
     RE2 re2 = new RE2(expr, prog, maxCap, longest);
     StringBuilder prefixBuilder = new StringBuilder();
     re2.prefixComplete = prog.prefix(prefixBuilder);

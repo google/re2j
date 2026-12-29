@@ -203,6 +203,32 @@ public class PatternTest {
     assertNamedGroupsEquals(ImmutableMap.of("foo", 1, "bar", 2), "(?P<foo>.*)(?P<bar>.*)");
   }
 
+  // See https://github.com/google/re2j/issues/247.
+  @Test
+  public void testNamedGroupsPreservedAfterSimplify() {
+    Map<String, Integer> x1 = ImmutableMap.of("x", 1);
+    // Counted repetitions at root.
+    assertNamedGroupsEquals(x1, "(?P<x>a){1}");
+    assertNamedGroupsEquals(x1, "(?<x>a){1}");
+    assertNamedGroupsEquals(x1, "(?P<x>a){0}");
+    assertNamedGroupsEquals(x1, "(?P<x>a){2}");
+    assertNamedGroupsEquals(x1, "(?P<x>a){1,2}");
+    assertNamedGroupsEquals(x1, "(?P<x>a){0,1}");
+    assertNamedGroupsEquals(x1, "(?P<x>a){0,}");
+    assertNamedGroupsEquals(x1, "(?P<x>a){1,}");
+    assertNamedGroupsEquals(x1, "(?P<x>a){4,}");
+
+    // Nested and idempotent simplification at root.
+    assertNamedGroupsEquals(x1, "(?P<x>a{2})*");
+    assertNamedGroupsEquals(ImmutableMap.of("x", 2), "((?P<x>a){1})+");
+    assertNamedGroupsEquals(x1, "(?:(?P<x>a)*)*");
+    assertNamedGroupsEquals(x1, "(?:(?P<x>a){0})+");
+
+    // Non-root and multiple groups.
+    assertNamedGroupsEquals(x1, "(?P<x>a){1}b");
+    assertNamedGroupsEquals(ImmutableMap.of("x", 1, "y", 2), "(?:(?P<x>a)(?P<y>b)){1}");
+  }
+
   private static void assertNamedGroupsEquals(Map<String, Integer> expected, String pattern) {
     assertEquals(expected, Pattern.compile(pattern).namedGroups());
   }

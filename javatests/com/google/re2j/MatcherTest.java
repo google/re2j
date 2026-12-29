@@ -495,6 +495,30 @@ public class MatcherTest {
     }
   }
 
+  // See https://github.com/google/re2j/issues/247.
+  @Test
+  public void testNamedGroupsAfterSimplify() {
+    Matcher repeatOne = Pattern.compile("(?P<x>a){1}").matcher("a");
+    assertThat(repeatOne.matches()).isTrue();
+    assertThat(repeatOne.group("x")).isEqualTo("a");
+    assertThat(repeatOne.start("x")).isEqualTo(0);
+    assertThat(repeatOne.end("x")).isEqualTo(1);
+
+    Matcher repeatTwo = Pattern.compile("(?P<x>a){2}").matcher("aa");
+    assertThat(repeatTwo.matches()).isTrue();
+    assertThat(repeatTwo.group("x")).isEqualTo("a");
+    assertThat(repeatTwo.group("x")).isEqualTo(repeatTwo.group(1));
+    assertThat(repeatTwo.start("x")).isEqualTo(1);
+    assertThat(repeatTwo.end("x")).isEqualTo(2);
+
+    Matcher repeatOptional = Pattern.compile("(?P<x>a){0,1}").matcher("");
+    assertThat(repeatOptional.matches()).isTrue();
+    assertThat(repeatOptional.groupCount()).isEqualTo(1);
+    assertThat(repeatOptional.group("x")).isNull();
+    assertThat(repeatOptional.start("x")).isEqualTo(-1);
+    assertThat(repeatOptional.end("x")).isEqualTo(-1);
+  }
+
   private String appendReplacement(Matcher m, String replacement) {
     StringBuilder b = new StringBuilder();
     m.appendReplacement(b, replacement);

@@ -184,6 +184,7 @@ class RE2 {
   static RE2 compileImpl(String expr, int mode, boolean longest) throws PatternSyntaxException {
     Regexp re = Parser.parse(expr, mode);
     int maxCap = re.maxCap(); // (may shrink during simplify)
+    Map<String, Integer> namedGroups = re.namedGroups; // (may be dropped during simplify)
     re = Simplify.simplify(re);
     Prog prog = Compiler.compileRegexp(re);
     RE2 re2 = new RE2(expr, prog, maxCap, longest);
@@ -202,7 +203,7 @@ class RE2 {
     if (!re2.prefix.isEmpty()) {
       re2.prefixRune = re2.prefix.codePointAt(0);
     }
-    re2.namedGroups = re.namedGroups;
+    re2.namedGroups = namedGroups;
     return re2;
   }
 
